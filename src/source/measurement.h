@@ -151,8 +151,13 @@ private:
     Settings *m_settings;
     Mode m_currentMode;
 
-    bool m_resetDelay;
+    std::atomic<bool> m_resetDelay{false};
+    std::atomic<bool> m_resetLoop{false};
+    std::atomic<unsigned int> m_streamChannelCount{0};
+    std::atomic<unsigned int> m_streamDepth{1};
     int m_workingDelay;
+    long m_zeroDataSamples{0};
+    long m_zeroReferenceSamples{0};
     unsigned int m_delayFinderCounter;
     long m_estimatedDelay;
     bool m_error;
@@ -160,14 +165,15 @@ private:
 
     Container::Circular<float> m_data, m_reference, m_loopBuffer;
     struct Meters {
+        mutable std::mutex m_mutex;
         std::unordered_map<::Abstract::LevelsData::Key, Meter, ::Abstract::LevelsData::Key::Hash> m_meters;
         Meter m_reference;
         std::shared_ptr<math::Filter> m_filter;
 
         Meters();
         void setSampleRate(unsigned int sampleRate);
-        void add(float value);
-        void addToReference(const float &value);
+        void addUnlocked(float value);
+        void addToReferenceUnlocked(const float &value);
         void reset();
     } m_levelMeters;
 
@@ -196,6 +202,7 @@ private:
 
     void updateAudio();
     void checkChannels();
+    void updateFilterFrequencyLocked();
 
 signals:
     void audioFormatChanged();

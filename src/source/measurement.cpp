@@ -104,7 +104,7 @@ Measurement::Measurement(QObject *parent) : Abstract::Source(parent), Meta::Meas
             Qt::DirectConnection);
 
     auto refreshDelays = [this]() {
-        m_resetDelay = true;
+        m_resetDelay.store(true, std::memory_order_release);
     };
     connect(this, &Measurement::dataChanelChanged, &m_timer, refreshDelays);
     connect(this, &Measurement::referenceChanelChanged, &m_timer, refreshDelays);
@@ -205,6 +205,7 @@ void Measurement::fromJSON(QJsonObject data, const SourceList *list) noexcept
 }
 float Measurement::level(const Weighting::Curve curve, const Meter::Time time) const
 {
+    std::lock_guard<std::mutex> guard(m_levelMeters.m_mutex);
     if (m_levelMeters.m_meters.find({curve, time}) == m_levelMeters.m_meters.end()) {
         Q_ASSERT(false);
         return 0;
@@ -214,6 +215,7 @@ float Measurement::level(const Weighting::Curve curve, const Meter::Time time) c
 
 float Measurement::peak(const Weighting::Curve curve, const Meter::Time time) const
 {
+    std::lock_guard<std::mutex> guard(m_levelMeters.m_mutex);
     if (m_levelMeters.m_meters.find({curve, time}) == m_levelMeters.m_meters.end()) {
         Q_ASSERT(false);
         return 0;
@@ -222,14 +224,17 @@ float Measurement::peak(const Weighting::Curve curve, const Meter::Time time) co
 }
 float Measurement::referenceLevel() const
 {
+    std::lock_guard<std::mutex> guard(m_levelMeters.m_mutex);
     return m_levelMeters.m_reference.dB();
 }
 float Measurement::measurementPeak() const
 {
+    std::lock_guard<std::mutex> guard(m_levelMeters.m_mutex);
     return m_levelMeters.m_meters.at({Weighting::Z, Meter::Slow}).peakdB();
 }
 float Measurement::referencePeak() const
 {
+    std::lock_guard<std::mutex> guard(m_levelMeters.m_mutex);
     return m_levelMeters.m_reference.peakdB();
 }
 //this calls from timer thread
@@ -273,6 +278,11 @@ void Measurement::updateFftPower()
     m_deconvAvg.reset();
 }
 void Measurement::updateFilterFrequency()
+{
+    std::lock_guard<std::mutex> guard(m_dataMutex);
+    updateFilterFrequencyLocked();
+}
+void Measurement::updateFilterFrequencyLocked()
 {
     auto setFrequency = [&m_filtersFrequency = m_filtersFrequency](Filter::BesselLPF<float> *f) {
         f->setFrequency(m_filtersFrequency);
@@ -341,7 +351,7 @@ void Measurement::onSampleRateChanged()
         m_dataFT.prepare();
         m_levelMeters.setSampleRate(sampleRate());
         calculateDataLength();
-        updateFilterFrequency();
+        updateFilterFrequencyLocked();
         applyInputFilters();
     }
 }
@@ -422,29 +432,29 @@ void Measurement::newSamplesFromGenerator(const float *samples, std::size_t coun
 }
 void Measurement::resetLoopBuffer()
 {
-    std::lock_guard<std::mutex> guard(m_dataMutex);
-    m_loopBuffer.reset();
+    m_resetLoop.store(true, std::memory_order_release);
 }
 //this calls from timer thread
 void Measurement::updateDelay()
 {
-    if (m_resetDelay) {
+    if (m_resetDelay.exchange(false, std::memory_order_acq_rel)) {
         m_workingDelay = 0;
+        m_zeroDataSamples = 0;
+        m_zeroReferenceSamples = 0;
         m_reference.reset();
         m_data.reset();
-        m_resetDelay = false;
     }
     if (m_workingDelay != m_delay) {
         long delta = static_cast<long>(m_workingDelay) - static_cast<long>(m_delay);
         m_workingDelay = m_delay;
-        bool direction = std::signbit(static_cast<double>(delta));
-        delta = std::abs(delta);
-        for (long i = 0; i != delta; ++i) {
-            if (direction) {
-                m_reference.write(0.f);
-            } else {
-                m_data.write(0.f);
-            }
+        // Shift sample alignment strictly on the consumer side so m_data/m_reference stay SPSC.
+        long netZeroRef = (m_zeroReferenceSamples - m_zeroDataSamples) - delta;
+        if (netZeroRef >= 0) {
+            m_zeroReferenceSamples = netZeroRef;
+            m_zeroDataSamples = 0;
+        } else {
+            m_zeroReferenceSamples = 0;
+            m_zeroDataSamples = -netZeroRef;
         }
     }
 }
@@ -459,63 +469,71 @@ void Measurement::updateAverage()
 
 void Measurement::updateWindowFunction()
 {
+    std::lock_guard<std::mutex> guard(m_dataMutex);
     m_dataFT.setWindowFunctionType(m_windowFunctionType);
     m_deconvolution.setWindowFunctionType(m_windowFunctionType);
     m_delayFinder.setWindowFunctionType(m_windowFunctionType);
-    {
-        std::lock_guard<std::mutex> guard(m_dataMutex);
-        m_dataFT.prepare();
-    }
+    m_dataFT.prepare();
 }
 void Measurement::writeData(const char *data, qint64 len)
 {
-    if (!m_audioStream || m_onReset.load() || !active()) {
+    const unsigned int totalChanels = m_streamChannelCount.load(std::memory_order_acquire);
+    if (totalChanels == 0 || len <= 0 || m_onReset.load(std::memory_order_acquire) || !active()) {
         return;
     }
-    std::lock_guard<std::mutex> guard(m_dataMutex);
-    if (!m_audioStream) {
-        return;
+
+    if (m_resetLoop.exchange(false, std::memory_order_acq_rel)) {
+        m_loopBuffer.reset();
     }
+
+    const unsigned int dataCh = dataChanel();
+    const unsigned int refCh = referenceChanel();
+    const float gainVal = m_gain;
+    const float offsetVal = m_offset;
+    const bool invertPolarity = m_polarity;
+    const unsigned int streamDepth = m_streamDepth.load(std::memory_order_relaxed);
+
     float sample;
-    auto totalChanels = m_audioStream->format().channelCount;
     unsigned int currentChanel = 0;
-    bool forceRef = referenceChanel() >= totalChanels;
-    bool forceData = dataChanel() >= totalChanels;
+    const bool forceRef = refCh >= totalChanels;
+    const bool forceData = dataCh >= totalChanels;
     float loopSample = 0;
-    bool loopAvailable = m_loopBuffer.collected() >= m_audioStream->depth() * len / (totalChanels * sizeof(float));
+    const std::size_t frameSamples = static_cast<std::size_t>(len) / (totalChanels * sizeof(float));
+    const bool loopAvailable = m_loopBuffer.collected() >= streamDepth * frameSamples;
+
+    std::lock_guard<std::mutex> metersGuard(m_levelMeters.m_mutex);
     qint64 offset = 0;
-    for (auto it = data; offset < len; ) {
+    for (auto it = data; offset + static_cast<qint64>(sizeof(float)) <= len; ) {
         if (currentChanel == 0) {
-            loopSample = loopAvailable ? m_loopBuffer.read() : 0;
+            loopSample = loopAvailable ? m_loopBuffer.read() : 0.f;
         }
 
-        if (currentChanel == dataChanel()) {
-            memcpy(&sample, it, sizeof(float));
-            m_data.write(m_polarity ? -m_gain *sample : sample * m_gain);
-            m_levelMeters.add(sample * m_gain);
+        if (currentChanel == dataCh) {
+            std::memcpy(&sample, it, sizeof(float));
+            m_data.write(invertPolarity ? -gainVal * sample : sample * gainVal);
+            m_levelMeters.addUnlocked(sample * gainVal);
         }
 
-        if (currentChanel == referenceChanel()) {
-            memcpy(&sample, it, sizeof(float));
-            m_reference.write(sample * m_offset);
-            m_levelMeters.addToReference(sample * m_offset);
+        if (currentChanel == refCh) {
+            std::memcpy(&sample, it, sizeof(float));
+            m_reference.write(sample * offsetVal);
+            m_levelMeters.addToReferenceUnlocked(sample * offsetVal);
         }
         ++currentChanel;
         if (currentChanel >= totalChanels) {
             if (forceRef) {
-                m_reference.write(loopSample * m_offset);
-                m_levelMeters.addToReference(loopSample * m_offset);
+                m_reference.write(loopSample * offsetVal);
+                m_levelMeters.addToReferenceUnlocked(loopSample * offsetVal);
             }
             if (forceData) {
-                m_data.write(loopSample * m_gain);
-                m_levelMeters.add(loopSample * m_gain);
+                m_data.write(loopSample * gainVal);
+                m_levelMeters.addUnlocked(loopSample * gainVal);
             }
             currentChanel = 0;
         }
-        it += 4;
-        offset += 4;
+        it += sizeof(float);
+        offset += static_cast<qint64>(sizeof(float));
     }
-
 }
 void Measurement::transform()
 {
@@ -527,23 +545,35 @@ void Measurement::transform()
     updateDelay();
 
     float d, r;
-    auto filterM = m_inputFilters.first;
-    auto filterR = m_inputFilters.second;
+    auto filterM = std::atomic_load(&m_inputFilters.first);
+    auto filterR = std::atomic_load(&m_inputFilters.second);
 
+    auto pushPair = [&](float dataSample, float refSample) {
+        if (filterM) {
+            dataSample = filterM->operator()(dataSample);
+        }
+        if (filterR) {
+            refSample = filterR->operator()(refSample);
+        }
+        m_dataFT.add(dataSample, refSample);
+        m_deconvolution.add(dataSample, refSample);
+        m_delayFinder.add(dataSample, refSample);
+    };
+
+    while (m_zeroReferenceSamples > 0 && m_data.collected() > 0) {
+        d = m_data.read();
+        --m_zeroReferenceSamples;
+        pushPair(d, 0.f);
+    }
+    while (m_zeroDataSamples > 0 && m_reference.collected() > 0) {
+        r = m_reference.read();
+        --m_zeroDataSamples;
+        pushPair(0.f, r);
+    }
     while (m_data.collected() > 0 && m_reference.collected() > 0) {
         d = m_data.read();
         r = m_reference.read();
-
-        if (filterM) {
-            d = filterM->operator()(d);
-        }
-        if (filterR) {
-            r = filterR->operator()(r);
-        }
-
-        m_dataFT.add(d, r);
-        m_deconvolution.add(d, r);
-        m_delayFinder.add(d, r);
+        pushPair(d, r);
     }
     m_dataFT.transform();
     m_deconvolution.transform(&m_dataFT);
@@ -769,7 +799,7 @@ bool Measurement::loadCalibrationFile(const QUrl &fileName) noexcept
     m_calibrationList.clear();
     while (!in.atEnd()) {
         QString line = in.readLine();
-        if (!line.at(0).isDigit())
+        if (line.isEmpty() || !line.at(0).isDigit())
             continue;
 
         QStringList row;
@@ -860,19 +890,25 @@ void Measurement::updateAudio()
         m_audioStream->disconnect(this);
         m_audioStream->close();
     }
+    m_streamChannelCount.store(0, std::memory_order_release);
     m_audioStream = nullptr;
     checkChannels();
     if (active()) {
         audio::Format format = audio::Client::getInstance()->deviceInputFormat(m_deviceId);
         setSampleRate(format.sampleRate);
+        m_streamChannelCount.store(format.channelCount, std::memory_order_release);
+        m_streamDepth.store(1, std::memory_order_relaxed);
         m_input.setCallback([this](const char *buffer, qint64 size) {
             writeData(buffer, size);
         });
         m_audioStream = audio::Client::getInstance()->openInput(m_deviceId, &m_input, format);
         if (!m_audioStream) {
+            m_streamChannelCount.store(0, std::memory_order_release);
             setError();
             return;
         }
+        m_streamChannelCount.store(m_audioStream->format().channelCount, std::memory_order_release);
+        m_streamDepth.store(m_audioStream->depth(), std::memory_order_relaxed);
         connect(m_audioStream, &audio::Stream::sampleRateChanged, this, &Measurement::onSampleRateChanged);
         emit audioFormatChanged();
     }
@@ -880,6 +916,10 @@ void Measurement::updateAudio()
 void Measurement::checkChannels()
 {
     audio::Format format = audio::Client::getInstance()->deviceInputFormat(m_deviceId);
+    if (format.channelCount == 0) {
+        return;
+    }
+    // Channel index == format.channelCount selects the internal generator loopback.
     if (m_referenceChanel > format.channelCount) {
         setReferenceChanel(format.channelCount - 1);
     }
@@ -915,7 +955,7 @@ void Measurement::resetAverage() noexcept
     m_phaseLPFs.each(reset);
 
     m_meters.each(reset);
-    m_loopBuffer.reset();
+    m_resetLoop.store(true, std::memory_order_release);
     m_levelMeters.reset();
 
     m_onReset.store(false);
@@ -932,22 +972,23 @@ Measurement::Meters::Meters() : m_reference(Weighting::Z, Meter::Slow)
     }
 }
 
-void Measurement::Meters::addToReference(const float &value)
+void Measurement::Meters::addToReferenceUnlocked(const float &value)
 {
     m_reference.add(value);
 }
 
 void Measurement::Meters::setSampleRate(unsigned int sampleRate)
 {
+    std::lock_guard<std::mutex> guard(m_mutex);
     for (auto &&meter : m_meters) {
         meter.second.setSampleRate(sampleRate);
     }
     m_reference.setSampleRate(sampleRate);
 }
 
-void Measurement::Meters::add(float value)
+void Measurement::Meters::addUnlocked(float value)
 {
-    if (auto filter = m_filter) {
+    if (auto filter = std::atomic_load(&m_filter)) {
         value = filter->operator()(value);
     }
     for (auto &&meter : m_meters) {
@@ -957,6 +998,7 @@ void Measurement::Meters::add(float value)
 
 void Measurement::Meters::reset()
 {
+    std::lock_guard<std::mutex> guard(m_mutex);
     for (auto &&meter : m_meters) {
         meter.second.reset();
     }
