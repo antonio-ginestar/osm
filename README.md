@@ -1,16 +1,99 @@
 # Open Sound Meter
-Crossplatform measurement software for tuning sound systems.
+
+Cross-platform, real-time sound measurement software for tuning audio systems.
 
 **Supported systems:** macOS, Windows, Linux
 
-Current version: v1.4.1
+This checkout uses Qt 6.12.0 and CMake. The application version is derived from
+`git describe --tags --always` when configuring the build.
 
-[Project page](https://opensoundmeter.com/)
+[Project page](https://opensoundmeter.com/) ·
+[Downloads](https://opensoundmeter.com/download) ·
+[User support](https://opensoundmeter.com/support)
 
-![](https://private-user-images.githubusercontent.com/683461/391698445-324038eb-a325-4951-9c29-ee404bebbf19.png?jwt=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmF3LmdpdGh1YnVzZXJjb250ZW50LmNvbSIsImtleSI6ImtleTUiLCJleHAiOjE3MzkxMzYyMTcsIm5iZiI6MTczOTEzNTkxNywicGF0aCI6Ii82ODM0NjEvMzkxNjk4NDQ1LTMyNDAzOGViLWEzMjUtNDk1MS05YzI5LWVlNDA0YmViYmYxOS5wbmc_WC1BbXotQWxnb3JpdGhtPUFXUzQtSE1BQy1TSEEyNTYmWC1BbXotQ3JlZGVudGlhbD1BS0lBVkNPRFlMU0E1M1BRSzRaQSUyRjIwMjUwMjA5JTJGdXMtZWFzdC0xJTJGczMlMkZhd3M0X3JlcXVlc3QmWC1BbXotRGF0ZT0yMDI1MDIwOVQyMTE4MzdaJlgtQW16LUV4cGlyZXM9MzAwJlgtQW16LVNpZ25hdHVyZT1mODdmNmVmYmI0NTEyM2Y3YTg2MjZiMzc2MzE4NmM0M2MwOTdkYzc4ZTdlNDRlMWZkOGVjYTZkZWM1M2Y3NDczJlgtQW16LVNpZ25lZEhlYWRlcnM9aG9zdCJ9.w1SSK4YF7kJ7cd3dIp8xrYIv-o0dCXNddjCdjO2vxYk)
+![Open Sound Meter measurement workspace](docs/images/screens/main.png)
 
-Qt5.15 C++17
+## Features
 
+- Real-time spectrum analysis, magnitude, phase, impulse response, coherence,
+  group delay, phase delay, spectrogram, step response, and Nyquist plots.
+- SPL and level meters, signal generation, and a wavelength calculator.
+- Stored measurements, source groups, and virtual summation and averaging.
+- Project save/load, measurement import, and export to formats including CSV,
+  FRD, and WAV.
+- Remote measurement access and generator control.
+
+## Building
+
+Open Sound Meter uses Qt 6.12.0 LTS, a C++17 compiler, and CMake 3.25 or newer.
+Install a desktop Qt kit with Core, Gui, Network, OpenGL, QML, Quick, Quick
+Controls, Quick Dialogs, Test, and Widgets. Use CMake as the build entry point.
+
+When upgrading from Qt 6.8, configure a fresh build directory with the Qt 6.12.0
+kit to avoid cached paths to the previous installation.
+
+| Platform | Native audio backend | Chart renderer |
+| --- | --- | --- |
+| Linux | ALSA | OpenGL |
+| macOS | CoreAudio | OpenGL, or optional Metal |
+| Windows | WASAPI, plus optional ASIO with an external SDK | OpenGL |
+
+### Linux
+
+Install Qt 6.12, OpenGL development files, and the ALSA development package
+(`libasound2-dev` on Debian-derived distributions). Replace the Qt path below
+with your installed kit:
+
+```sh
+/path/to/Qt/6.12.0/gcc_64/bin/qt-cmake -S . -B build \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DOSM_GRAPH_BACKEND=OPENGL
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+cmake --install build --prefix stage
+./stage/bin/OpenSoundMeter
+```
+
+### Windows
+
+Use a Qt kit matching your compiler and run these commands from its developer
+shell. This example uses MSVC 2022 and a multi-configuration generator:
+
+```powershell
+C:\Qt\6.12.0\msvc2022_64\bin\qt-cmake.bat -S . -B build `
+    -DOSM_GRAPH_BACKEND=OPENGL
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure
+cmake --install build --config Release --prefix "$PWD/stage"
+.\stage\bin\OpenSoundMeter.exe
+```
+
+The install step deploys the Qt DLLs, plugins, and QML modules. Run the staged
+executable; the executable in `build/Release` needs the Qt development environment
+to run. Use an absolute install prefix as shown above for the Qt deployment
+script. Keep the entire staging folder when copying the application.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for platform-specific prerequisites,
+macOS Metal and Windows ASIO options, debug builds, testing, and installation.
+
+## Development checks
+
+CTest covers the QML resource manifest, remote JSON value conversion,
+settings persistence, and compressed TCP responses. Tests are enabled by
+default through `BUILD_TESTING`.
+Run QML static checks with:
+
+```sh
+cmake --build build --target all_qmllint --parallel
+```
+
+For multi-configuration generators, add `--config Debug` or `--config Release`
+to the build command and the matching `-C` option to CTest.
+
+## License
+
+Open Sound Meter is distributed under the GNU General Public License, version 3
+or later. See [LICENSE](LICENSE) for the full text.
 
 ## SAST Tools
 
