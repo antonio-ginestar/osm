@@ -16,15 +16,13 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
-import QtQuick.Layouts
-import "../" as Root
 import "../SPL" as SPL
 import OpenSoundMeter 1.0
 import OpenSoundMeterModule 1.0
 
 Item {
     id: control
-    property alias settings: model.settings
+    property alias settings: tableModel.settings
     anchors.fill: parent
 
     TableView{
@@ -42,11 +40,11 @@ Item {
         rowHeightProvider : function() { return control.height > 0 ? cellHeight : 1; }
 
         model: MeterTableModel {
-            id: model
+            id: tableModel
         }
         Component.onCompleted: {
-            model.sourceList = sourceList;
-            model.settings = control.settings;
+            tableModel.sourceList = sourceList;
+            tableModel.settings = control.settings;
         }
         delegate: SPL.Meter {
             gridRef: view
@@ -63,7 +61,7 @@ Item {
             }
         }
         Connections {
-            target: model
+            target: tableModel
 
             function onRowsChanged() {
                 view.forceLayout();

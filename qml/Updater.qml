@@ -17,7 +17,6 @@
  */
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Layouts
 import QtQuick.Controls.Material
 
 Popup {
@@ -59,7 +58,7 @@ Popup {
             if (o.readyState !== 4) { return; }
 
             try {
-                var JsonObject = JSON.parse(o.responseText);
+                const JsonObject = JSON.parse(o.responseText);
                 if (JsonObject.tag_name && JsonObject.tag_name !== appVersion) {
 
                     update.text = qsTr(`

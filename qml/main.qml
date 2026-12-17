@@ -34,7 +34,7 @@ ApplicationWindow {
     property alias charts: charts
     property alias dataSourceList : righttab
     property alias message : message
-    property alias dialog : dialog
+    property alias dialog : modalDialog
     property alias sideMenu: sideMenu
     property color backgroundColor: Material.backgroundColor
     property color accentColor: Material.accent
@@ -56,10 +56,10 @@ ApplicationWindow {
         x       = mainwindowSettings.value("x", (Screen.width  - width)  / 2);
         y       = mainwindowSettings.value("y", (Screen.height - height) / 2);
 
-        applicationWindow.onWidthChanged.connect(function() {applicationSettings.setValue("mainwindow/width", width)});
-        applicationWindow.onHeightChanged.connect(function() {applicationSettings.setValue("mainwindow/height", height)});
-        applicationWindow.onXChanged.connect(function() {applicationSettings.setValue("mainwindow/x", x)});
-        applicationWindow.onYChanged.connect(function() {applicationSettings.setValue("mainwindow/y", y)});
+        applicationWindow.widthChanged.connect(function() {applicationSettings.setValue("mainwindow/width", width)});
+        applicationWindow.heightChanged.connect(function() {applicationSettings.setValue("mainwindow/height", height)});
+        applicationWindow.xChanged.connect(function() {applicationSettings.setValue("mainwindow/x", x)});
+        applicationWindow.yChanged.connect(function() {applicationSettings.setValue("mainwindow/y", y)});
     }
     minimumWidth: 768
     minimumHeight: 540
@@ -81,11 +81,11 @@ ApplicationWindow {
             return;
         }
 
-        dialog.title = qsTr("Close Open Sound Meter?")
-        dialog.accepted.connect(closeAccepted);
-        dialog.rejected.connect(closeRejected);
+        modalDialog.title = qsTr("Close Open Sound Meter?")
+        modalDialog.accepted.connect(closeAccepted);
+        modalDialog.rejected.connect(closeRejected);
         close.accepted = false;
-        dialog.open();
+        modalDialog.open();
     }
     function closeAccepted() {
         askBeforeClose = false;
@@ -94,8 +94,8 @@ ApplicationWindow {
         close();
     }
     function closeRejected() {
-        dialog.accepted.disconnect(closeAccepted);
-        dialog.rejected.disconnect(closeRejected);
+        modalDialog.accepted.disconnect(closeAccepted);
+        modalDialog.rejected.disconnect(closeRejected);
     }
 
     Menu.Side {
@@ -164,7 +164,7 @@ ApplicationWindow {
     }
 
     ModalDialog {
-        id: dialog
+        id: modalDialog
     }
 
     Shortcuts {

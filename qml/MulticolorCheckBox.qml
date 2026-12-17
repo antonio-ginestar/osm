@@ -26,21 +26,21 @@ import QtQuick.Controls.Material.impl
  * Also ripple effect is changed
  */
 CheckBox {
-    id: control
+    id: root
 
     property color checkedColor;
     property bool error : false;
 
     //colored rectangular
     Rectangle {
-        x: text ? (control.mirrored ? control.width - width - control.rightPadding : control.leftPadding) : control.leftPadding + (control.availableWidth - width) / 2
-        y: control.topPadding + (control.availableHeight - height) / 2
+        x: text ? (root.mirrored ? root.width - width - root.rightPadding : root.leftPadding) : root.leftPadding + (root.availableWidth - width) / 2
+        y: root.topPadding + (root.availableHeight - height) / 2
         z: 2
 
         width: 18
         height: 18
-        opacity: control.checked ? 1 : 0
-        color: control.checkedColor
+        opacity: root.checked ? 1 : 0
+        color: root.checkedColor
     }
 
     //From source code. Only z value are changed
@@ -54,7 +54,7 @@ CheckBox {
         source: "qrc:/qt-project.org/imports/QtQuick/Controls/Material/images/check.png"
         fillMode: Image.PreserveAspectFit
 
-        scale: control.checkState === Qt.Checked ? 1 : 0
+        scale: root.checkState === Qt.Checked ? 1 : 0
         Behavior on scale { NumberAnimation { duration: 100 } }
     }
 
@@ -65,14 +65,14 @@ CheckBox {
         font.pixelSize: checkImage.height - 2
         text: "X"
         color: Material.color(Material.Red)
-        visible: control.error
+        visible: root.error
     }
 
     //From source code
     indicator: CheckIndicator {
-        x: text ? (control.mirrored ? control.width - width - control.rightPadding : control.leftPadding) : control.leftPadding + (control.availableWidth - width) / 2
-        y: control.topPadding + (control.availableHeight - height) / 2
-        control: control
+        x: text ? (root.mirrored ? root.width - width - root.rightPadding : root.leftPadding) : root.leftPadding + (root.availableWidth - width) / 2
+        y: root.topPadding + (root.availableHeight - height) / 2
+        control: root
 
         Ripple {
             id: ripple
@@ -81,21 +81,21 @@ CheckBox {
              width: 28; height: 28
 
              z: -1
-             anchor: control
-             pressed: control.pressed
-             active: control.down || control.visualFocus || control.hovered
+             anchor: root
+             pressed: root.pressed
+             active: root.down || root.visualFocus || root.hovered
          }
     }
 
     //Update Ripple color by checked state or color are changed
     function rippleColor() {
         var rippleCheckedColor = Qt.rgba(
-                    control.checkedColor.r,
-                    control.checkedColor.g,
-                    control.checkedColor.b,
+                    root.checkedColor.r,
+                    root.checkedColor.g,
+                    root.checkedColor.b,
                     0.1
                     );
-        ripple.color = control.checked ? rippleCheckedColor : control.Material.rippleColor
+        ripple.color = root.checked ? rippleCheckedColor : root.Material.rippleColor
     }
 
     onCheckStateChanged: rippleColor()

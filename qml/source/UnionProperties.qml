@@ -60,7 +60,7 @@ Item {
             }
 
             DropDown {
-                id: count
+                id: countSelect
                 model: [2, 3, 4, 5, 6, 7, 8, 9, 10]
                 currentIndex: dataObjectData.count - 2
                 onCurrentIndexChanged: dataObjectData.count = currentIndex + 2;
@@ -118,7 +118,7 @@ Item {
 
             Repeater {
                 id: repeater
-                model: count.currentValue
+                model: countSelect.currentValue
 
                 DropDown {
                     model: SourceModel {

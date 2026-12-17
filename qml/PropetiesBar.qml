@@ -70,7 +70,7 @@ Item {
             currentObject = pushObject;
             currentQml = propertiesQml;
             if (propertiesQml) {
-                var item = propertiesStack.replace(
+                propertiesStack.replace(
                         propertiesQml,
                         {
                             dataObject: pushObject

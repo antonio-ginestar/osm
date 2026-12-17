@@ -21,11 +21,11 @@ import QtQuick.Layouts
 import "qrc:/"
 
 Source {
-    property var dataModel : { data: null};
+    dataModel: ({ data: null })
     property var dataModelData : dataModel.data
-    property bool chartable : true;
-    property bool highlight : false;
-    property string propertiesQml: "qrc:/source/FilterProperties.qml"
+    chartable: true
+    highlight: false
+    propertiesQml: "qrc:/source/FilterProperties.qml"
     height: 50
     width: parent.width
 

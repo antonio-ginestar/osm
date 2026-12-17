@@ -18,7 +18,6 @@
 
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Layouts
 import QtQml
 import QtQml.Models
 import QtQuick.Controls.Material
