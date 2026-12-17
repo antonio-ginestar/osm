@@ -27,7 +27,7 @@ Item {
     property real value : 0.0
     property int decimals: 2
     property real step : 0.1
-    property real scale : 1.0
+    property real valueScale : 1.0
     property string tooltiptext
     property bool editable: true
     property bool indicators: true
@@ -61,7 +61,7 @@ Item {
         */
         Component.onCompleted: function() {
             completed = true;
-            value = Math.round(floatspinbox.value * floatspinbox.scale * Math.pow(10, floatspinbox.decimals));
+            value = Math.round(floatspinbox.value * floatspinbox.valueScale * Math.pow(10, floatspinbox.decimals));
 
             //if indicators is true use default value
             if (!indicators) {
@@ -75,7 +75,7 @@ Item {
         }
 
         function updateValue() {
-            var newValue = Math.round(floatspinbox.value * floatspinbox.scale * Math.pow(10, floatspinbox.decimals));
+            var newValue = Math.round(floatspinbox.value * floatspinbox.valueScale * Math.pow(10, floatspinbox.decimals));
             if (spinbox.value != newValue) {
                 spinbox.value = newValue;
             }
@@ -83,11 +83,11 @@ Item {
 
         onValueChanged: function() {
             if (completed) {
-                floatspinbox.value = value / (floatspinbox.scale * Math.pow(10, floatspinbox.decimals))
+                floatspinbox.value = value / (floatspinbox.valueScale * Math.pow(10, floatspinbox.decimals))
             }
         }
-        from:       Math.round(floatspinbox.min * floatspinbox.scale * Math.pow(10, floatspinbox.decimals))
-        to:         Math.round(floatspinbox.max * floatspinbox.scale * Math.pow(10, floatspinbox.decimals))
+        from:       Math.round(floatspinbox.min * floatspinbox.valueScale * Math.pow(10, floatspinbox.decimals))
+        to:         Math.round(floatspinbox.max * floatspinbox.valueScale * Math.pow(10, floatspinbox.decimals))
         stepSize:   Math.round(floatspinbox.step * Math.pow(10, floatspinbox.decimals))
         Keys.onPressed: {
             if (event.modifiers & Qt.ShiftModifier) {
@@ -119,7 +119,6 @@ Item {
                 fromLocal = Number.fromLocaleString(locale, text);
             } catch (e) {}
 
-            text = text.replace
             return fromLocal * Math.pow(10, floatspinbox.decimals)
         }
     }

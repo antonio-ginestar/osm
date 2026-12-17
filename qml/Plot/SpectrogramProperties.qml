@@ -135,7 +135,7 @@ Item {
         }
 
         Item {
-            width: 5
+            Layout.preferredWidth: 5
         }
 
         Button {

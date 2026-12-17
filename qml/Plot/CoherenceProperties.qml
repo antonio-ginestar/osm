@@ -142,7 +142,7 @@ Item {
         }
 
         Rectangle {
-            width: 5
+            Layout.preferredWidth: 5
         }
 
         DropDown {

@@ -63,8 +63,8 @@ Item {
             }
 
             Rectangle {
-                width: 15
-                height: label.implicitHeight
+                Layout.preferredWidth: 15
+                Layout.preferredHeight: label.implicitHeight
                 color: "transparent"
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignCenter
@@ -113,9 +113,9 @@ Item {
 
             Rectangle {
                 id: indicator
-                width: 7
-                height: width
-                radius: width /2
+                Layout.preferredWidth: 7
+                Layout.preferredHeight: 7
+                radius: width / 2
                 color: updateColor()
                 function updateColor() {
                     if (remoteControlled && currentGenerator) {

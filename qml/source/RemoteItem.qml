@@ -60,9 +60,9 @@ Item {
             RowLayout {
                 Rectangle {
                     id: indicator
-                    width: 7
-                    height: width
-                    radius: width /2
+                    Layout.preferredWidth: 7
+                    Layout.preferredHeight: 7
+                    radius: width / 2
                     color: updateColor()
                     function updateColor() {
                         if (dataModel && dataModelData) {

@@ -82,7 +82,7 @@ Item {
                 id: yminFloatBox
                 step: 1.0
                 decimals: 0
-                scale: dataObject.yScale
+                valueScale: dataObject.yScale
                 value: dataObject.ymin
                 onValueChanged: dataObject.ymin = value
                 from: dataObject.yLowLimit
@@ -98,7 +98,7 @@ Item {
                 id: ymaxFloatBox
                 step: 1.0
                 decimals: 0
-                scale: dataObject.yScale
+                valueScale: dataObject.yScale
                 value: dataObject.ymax
                 onValueChanged: dataObject.ymax = value
                 min: dataObject.yLowLimit
