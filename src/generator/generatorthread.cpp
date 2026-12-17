@@ -16,6 +16,7 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <QPointer>
 #include <QVariant>
 
 #include "generatorthread.h"
@@ -114,7 +115,7 @@ void GeneratorThread::init()
 
     for (auto &source : m_sources) {
         connect(source, &OutputDevice::sampleError, this, &GeneratorThread::deviceError);
-        connect(source, &OutputDevice::sampleOut, this, &GeneratorThread::sampleOut, Qt::DirectConnection);
+        connect(source, &OutputDevice::samplesOut, this, &GeneratorThread::samplesOut, Qt::DirectConnection);
     }
     connect(this, SIGNAL(finished()), this, SLOT(finish()));
 }
@@ -138,7 +139,7 @@ void GeneratorThread::setEnabled(bool enabled)
 }
 void GeneratorThread::setType(int type)
 {
-    if (m_sources.size() <= type) {
+    if (type < 0 || m_sources.size() <= type) {
         qDebug() << "type out of range";
         return;
     }
@@ -165,9 +166,13 @@ void GeneratorThread::updateAudio()
         m_audioStream = audio::Client::getInstance()->openOutput(m_deviceId, m_sources[m_type], format);
         if (m_audioStream) {
             m_sources[m_type]->setSamplerate(m_audioStream->format().sampleRate);
-            connect(m_audioStream, &audio::Stream::sampleRateChanged, this, [this]() {
+            QPointer<audio::Stream> stream(m_audioStream);
+            connect(m_audioStream, &audio::Stream::sampleRateChanged, this, [this, stream]() {
+                if (!stream) {
+                    return;
+                }
                 for (auto &&source : m_sources) {
-                    source->setSamplerate(m_audioStream->format().sampleRate);
+                    source->setSamplerate(stream->format().sampleRate);
                 }
             });
         } else {
@@ -176,17 +181,16 @@ void GeneratorThread::updateAudio()
     }
 }
 
-bool GeneratorThread::evenPolarity() const
+bool GeneratorThread::evenPolarity() const noexcept
 {
-    return m_evenPolarity;
+    return m_evenPolarity.load(std::memory_order_relaxed);
 }
 
 void GeneratorThread::setEvenPolarity(bool evenPolarity)
 {
-    if (m_evenPolarity == evenPolarity)
+    if (m_evenPolarity.exchange(evenPolarity, std::memory_order_relaxed) == evenPolarity)
         return;
-    m_evenPolarity = evenPolarity;
-    emit evenPolarityChanged(m_evenPolarity);
+    emit evenPolarityChanged(evenPolarity);
 }
 
 void GeneratorThread::validateChannels()
@@ -202,12 +206,30 @@ QSet<int> GeneratorThread::channels() const
     return m_channels;
 }
 
+uint64_t GeneratorThread::channelMask() const noexcept
+{
+    return m_channelMask.load(std::memory_order_relaxed);
+}
+
 void GeneratorThread::setChannels(const QSet<int> &channels)
 {
-    if (m_channels != channels) {
+    bool changed = false;
+    {
         std::lock_guard guard(m_channelsMutex);
-        m_channels = channels;
-        emit channelsChanged(m_channels);
+        if (m_channels != channels) {
+            m_channels = channels;
+            uint64_t mask = 0;
+            for (int ch : m_channels) {
+                if (ch >= 0 && ch < 64) {
+                    mask |= (uint64_t(1) << ch);
+                }
+            }
+            m_channelMask.store(mask, std::memory_order_relaxed);
+            changed = true;
+        }
+    }
+    if (changed) {
+        emit channelsChanged(channels);
     }
 }
 QVariant GeneratorThread::getAvailableTypes() const

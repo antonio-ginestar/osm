@@ -35,33 +35,52 @@ OutputDevice::~OutputDevice()
 }
 qint64 OutputDevice::readData(char *data, qint64 maxlen)
 {
+    if (maxlen <= 0 || m_chanelCount <= 0) {
+        return 0;
+    }
+
     qint64 total = 0;
     int chanel = m_chanelCount;
     Sample src = {0.f}, inv = src;
-    std::memset(data, 0, maxlen);
-    auto generator = static_cast<GeneratorThread *>(parent());
-    if (generator) {
-        m_channels = generator->channels();
-    }
+    std::memset(data, 0, static_cast<std::size_t>(maxlen));
 
-    while (maxlen - total > 0) {
+    auto *generator = static_cast<GeneratorThread *>(parent());
+    const uint64_t channelMask = generator ? generator->channelMask() : 0;
+    const bool invertEven = generator ? generator->evenPolarity() : false;
+
+    constexpr std::size_t kLoopbackBatch = 256;
+    float loopback[kLoopbackBatch];
+    std::size_t loopbackCount = 0;
+
+    while (maxlen - total >= static_cast<qint64>(sizeof(float))) {
         if (chanel >= m_chanelCount) {
             chanel = 0;
             src = this->sample();
             inv.f = -src.f;
-            emit sampleOut(src.f);
             if (std::isnan(src.f)) {
+                if (loopbackCount > 0) {
+                    emit samplesOut(loopback, loopbackCount);
+                }
                 emit sampleError();
                 return 0;
             }
+            loopback[loopbackCount++] = src.f;
+            if (loopbackCount == kLoopbackBatch) {
+                emit samplesOut(loopback, loopbackCount);
+                loopbackCount = 0;
+            }
         }
 
-        if (m_channels.contains(chanel)) {
-            memcpy(data + total, (chanel % 2 && generator->evenPolarity() ? &inv.f : &src.f), sizeof(float));
+        if (chanel < 64 && (channelMask & (uint64_t(1) << chanel))) {
+            std::memcpy(data + total, ((chanel % 2) && invertEven ? &inv.f : &src.f), sizeof(float));
         }
 
-        total += sizeof(float);
+        total += static_cast<qint64>(sizeof(float));
         ++chanel;
+    }
+
+    if (loopbackCount > 0) {
+        emit samplesOut(loopback, loopbackCount);
     }
     return total;
 }

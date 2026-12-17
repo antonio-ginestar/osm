@@ -98,7 +98,7 @@ Measurement::Measurement(QObject *parent) : Abstract::Source(parent), Meta::Meas
     connect(&m_timerThread, SIGNAL(started()), &m_timer, SLOT(start()), Qt::DirectConnection);
     connect(&m_timerThread, SIGNAL(finished()), &m_timer, SLOT(stop()), Qt::DirectConnection);
     connect(this, &Measurement::audioFormatChanged, this, &Measurement::onSampleRateChanged);
-    connect(GeneratorThread::getInstance(), &GeneratorThread::sampleOut, this, &Measurement::newSampleFromGenerator,
+    connect(GeneratorThread::getInstance(), &GeneratorThread::samplesOut, this, &Measurement::newSamplesFromGenerator,
             Qt::DirectConnection);
     connect(GeneratorThread::getInstance(), &GeneratorThread::enabledChanged, this, &Measurement::resetLoopBuffer,
             Qt::DirectConnection);
@@ -414,9 +414,11 @@ void Measurement::setError()
     emit levelChanged();
     emit referenceLevelChanged();
 }
-void Measurement::newSampleFromGenerator(float sample)
+void Measurement::newSamplesFromGenerator(const float *samples, std::size_t count)
 {
-    m_loopBuffer.write(sample);
+    for (std::size_t i = 0; i < count; ++i) {
+        m_loopBuffer.write(samples[i]);
+    }
 }
 void Measurement::resetLoopBuffer()
 {

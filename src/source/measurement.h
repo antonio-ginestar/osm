@@ -129,7 +129,7 @@ public slots:
     void onSampleRateChanged();
     void writeData(const char *data, qint64 len);
     void setError();
-    void newSampleFromGenerator(float sample);
+    void newSamplesFromGenerator(const float *samples, std::size_t count);
     void resetLoopBuffer();
 
 protected slots:

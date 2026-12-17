@@ -19,6 +19,8 @@
 #define WAVFILE_H
 
 #include <QFile>
+#include <cstddef>
+#include <vector>
 
 class WavFile
 {
@@ -28,10 +30,10 @@ public:
 
     bool load(const QString &fileName);
     int sampleRate() const noexcept;
-    constexpr unsigned int blockAlign() const noexcept;
-    constexpr unsigned int bitsPerSample() const noexcept;
-    constexpr unsigned int sampleType() const noexcept;
-    constexpr unsigned int dataSize() const noexcept;
+    unsigned int blockAlign() const noexcept;
+    unsigned int bitsPerSample() const noexcept;
+    unsigned int sampleType() const noexcept;
+    unsigned int dataSize() const noexcept;
 
     float nextSample(bool loop, bool *finished = nullptr) noexcept;
 
@@ -54,16 +56,17 @@ private:
         };
 
         struct AudioFormat {
-            const static qint16 PCM     = 1;
-            const static qint16 FLOAT   = 3;
+            static constexpr qint16 PCM        = 1;
+            static constexpr qint16 FLOAT      = 3;
+            static constexpr qint16 EXTENSIBLE = static_cast<qint16>(0xFFFE);
 
             Chunk chunk             = {{'f', 'm', 't', ' '}, 16};
-            qint16 audioFormat  = PCM;    //! PCM = 1
+            qint16 audioFormat  = PCM;    //! PCM = 1, FLOAT = 3
             qint16 channels     = 1;      //! Number of channels
             qint32 sampleRate   = 48000;
             qint32 byteRate     = 48000;  //! SampleRate * NumChannels * BitsPerSample/8
             qint16 blockAlign   = 1;      //! NumChannels * BitsPerSample/8
-            qint16 bitsPerSample = 8;   //! 8 bits = 8, 16 bits = 16, etc.
+            qint16 bitsPerSample = 8;     //! 16, 24, or 32
         };
 
         Wave wave;
@@ -73,7 +76,8 @@ private:
         bool valid() const noexcept;
     } m_header;
 
-    qint64 m_dataPosition;
+    std::vector<float> m_samples;
+    std::size_t m_cursor;
 
     friend QDebug operator << (QDebug dbg, const WavFile::WaveHeader &header);
 };

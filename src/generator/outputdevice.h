@@ -20,6 +20,7 @@
 
 #include <QIODevice>
 #include <QDebug>
+#include <cstddef>
 
 #include "sample.h"
 
@@ -45,7 +46,7 @@ public slots:
 
 signals:
     void sampleError();
-    void sampleOut(float);
+    void samplesOut(const float *samples, std::size_t count);
 
 protected:
     QString m_name;

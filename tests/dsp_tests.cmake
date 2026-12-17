@@ -45,3 +45,12 @@ qt_add_executable(averaging_test
 target_include_directories(averaging_test PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(averaging_test PRIVATE osm_compile_options Qt6::Core Qt6::Test)
 add_test(NAME averaging_test COMMAND averaging_test)
+
+qt_add_executable(wavfile_test
+    "${CMAKE_CURRENT_LIST_DIR}/wavfile_test.cpp"
+    "${PROJECT_SOURCE_DIR}/src/common/wavfile.cpp"
+    "${PROJECT_SOURCE_DIR}/src/common/wavfile.h"
+)
+target_include_directories(wavfile_test PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_link_libraries(wavfile_test PRIVATE osm_compile_options Qt6::Core Qt6::Test)
+add_test(NAME wavfile_test COMMAND wavfile_test)

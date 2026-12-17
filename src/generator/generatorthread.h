@@ -19,6 +19,10 @@
 #define GENERATORTHREAD_H
 
 #include <QThread>
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <mutex>
 
 #include "outputdevice.h"
 #include "sinsweep.h"
@@ -84,9 +88,10 @@ public slots:
     void setDuration(float duration);
 
     QSet<int> channels() const;
+    uint64_t channelMask() const noexcept;
     void setChannels(const QSet<int> &channels);
 
-    bool evenPolarity() const;
+    bool evenPolarity() const noexcept;
     void setEvenPolarity(bool evenPolarity);
 
 signals:
@@ -99,7 +104,7 @@ signals:
     void durationChanged(float);
     void deviceIdChanged(audio::DeviceInfo::Id);
     void deviceError();
-    void sampleOut(float);
+    void samplesOut(const float *samples, std::size_t count);
     void channelsChanged(QSet<int>);
     void evenPolarityChanged(bool);
 
@@ -113,11 +118,13 @@ private:
     QList<OutputDevice *> m_sources;
     QSet<int> m_channels;
     mutable std::mutex m_channelsMutex;
+    std::atomic<uint64_t> m_channelMask{0};
 
     float m_gain, m_duration;
     int m_type;
     int m_frequency, m_startFrequency, m_endFrequency;
-    bool m_enabled, m_evenPolarity;
+    bool m_enabled;
+    std::atomic<bool> m_evenPolarity{false};
 };
 
 #endif // GENERATORTHREAD_H
