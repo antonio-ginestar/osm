@@ -18,12 +18,19 @@
 #ifndef CONTAINER_CIRCULAR_H
 #define CONTAINER_CIRCULAR_H
 
+#include <algorithm>
+#include <atomic>
+#include <cstddef>
 #include <vector>
 
 namespace Container {
 template<typename T> class Circular
 {
 public:
+    // Queue operations support one producer and one consumer. reset() is a
+    // consumer operation; clear(), resize(), assignment and replace() require
+    // exclusive access. replace() maintains independent rolling history and
+    // must not be mixed with queue reads/writes.
     Circular(size_t size) : m_size(size), m_read(0), m_write(0), m_collected(0), m_data()
     {
         m_data.resize(m_size, 0);
@@ -31,39 +38,47 @@ public:
 
     void operator=(Circular &other)
     {
-        m_size = other.m_size.load();
-        clear();
+        resize(other.size());
     }
 
-    const T &read()
+    T read()
     {
         if (m_collected == 0) {
-            static const T t {0};
-            return t;
+            return T {};
         }
 
-        T *v = m_data.data() + m_read;
+        // Copy before releasing the slot to the producer.
+        T value = m_data[m_read];
         ++m_read;
-        --m_collected;
         if (m_read >= m_size) {
             m_read = 0;
         }
-        return *v;
+        --m_collected;
+        return value;
     }
 
-    void write(const T &value)
+    bool write(const T &value)
     {
+        // Reject the newest sample on overflow. The producer must never move
+        // the consumer cursor or overwrite a slot the consumer may be reading.
+        if (m_collected >= m_size) {
+            return false;
+        }
         T *v = m_data.data() + m_write;
         *v = value;
         ++m_write;
-        ++m_collected;
         if (m_write >= m_size) {
             m_write = 0;
         }
+        ++m_collected;
+        return true;
     }
 
     const T replace(const T &value)
     {
+        if (m_size == 0) {
+            return T {};
+        }
         T *v_ptr = m_data.data() + m_write;
         T v = *v_ptr;
         *v_ptr = value;
@@ -76,15 +91,21 @@ public:
 
     void reset()
     {
-        m_read = 0;
-        m_write = 0;
-        m_collected = 0;
+        // Discard a snapshot of unread samples without touching the producer's
+        // cursor. Samples published after the snapshot remain queued.
+        const size_t count = m_collected.load();
+        if (count != 0) {
+            m_read = (m_read + count) % m_size;
+            m_collected -= count;
+        }
     }
 
     void clear()
     {
-        m_data.clear();
-        reset();
+        std::fill(m_data.begin(), m_data.end(), T {});
+        m_read = 0;
+        m_write = 0;
+        m_collected = 0;
     }
 
     size_t collected() const
@@ -100,7 +121,7 @@ public:
     void resize(size_t size)
     {
         m_size = size;
-        m_data.resize(m_size, 0);
+        m_data.resize(size);
         clear();
     }
 private:

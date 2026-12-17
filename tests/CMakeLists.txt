@@ -97,3 +97,5 @@ if(WIN32)
     target_compile_definitions(wasapi_shutdown_test PRIVATE NOMINMAX)
     target_link_libraries(wasapi_shutdown_test PRIVATE Qt6::Test ole32)
 endif()
+
+include(dsp_tests.cmake)
