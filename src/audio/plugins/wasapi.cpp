@@ -22,22 +22,180 @@
 #include <Audioclient.h>
 #include <endpointvolume.h>
 #include <functiondiscoverykeys.h>
+#include <QMap>
 #include <QThread>
-#include <QCoreApplication>
+#include <algorithm>
+#include <cstddef>
+#include <cstring>
+#include <list>
+#include <string>
+#include <vector>
 
 namespace audio {
 
-bool checkStatus(HRESULT result, QString message = "", std::list<HRESULT> goodStatuses = {S_OK});
-# define checkCall(foo, returnval, message) \
-    if (!checkStatus(foo, QString(message) + " " + QString::number(__LINE__))) {\
-    return returnval;\
+namespace {
+
+template<typename T>
+class ComPtr
+{
+public:
+    ComPtr() = default;
+    explicit ComPtr(T *p) : m_ptr(p) {}
+    ~ComPtr() { reset(); }
+
+    ComPtr(const ComPtr &) = delete;
+    ComPtr &operator=(const ComPtr &) = delete;
+
+    T *get() const noexcept { return m_ptr; }
+    T *operator->() const noexcept { return m_ptr; }
+    explicit operator bool() const noexcept { return m_ptr != nullptr; }
+
+    T **put() noexcept
+    {
+        reset();
+        return &m_ptr;
+    }
+
+    T *release() noexcept
+    {
+        T *p = m_ptr;
+        m_ptr = nullptr;
+        return p;
+    }
+
+    void reset(T *p = nullptr) noexcept
+    {
+        if (m_ptr) {
+            m_ptr->Release();
+        }
+        m_ptr = p;
+    }
+
+private:
+    T *m_ptr = nullptr;
 };
 
-#define checkEnumerator(returnval) \
-    if (!m_enumerator) { \
-        qCritical() << "no enumerator"; \
-        return returnval; \
-    };
+template<typename T>
+class CoTaskMemPtr
+{
+public:
+    CoTaskMemPtr() = default;
+    ~CoTaskMemPtr() { reset(); }
+
+    CoTaskMemPtr(const CoTaskMemPtr &) = delete;
+    CoTaskMemPtr &operator=(const CoTaskMemPtr &) = delete;
+
+    T *get() const noexcept { return m_ptr; }
+    T *operator->() const noexcept { return m_ptr; }
+    explicit operator bool() const noexcept { return m_ptr != nullptr; }
+
+    T **put() noexcept
+    {
+        reset();
+        return &m_ptr;
+    }
+
+    void reset() noexcept
+    {
+        if (m_ptr) {
+            CoTaskMemFree(m_ptr);
+            m_ptr = nullptr;
+        }
+    }
+
+private:
+    T *m_ptr = nullptr;
+};
+
+class PropVariantGuard
+{
+public:
+    PropVariantGuard() { PropVariantInit(&m_value); }
+    ~PropVariantGuard() { clear(); }
+
+    PropVariantGuard(const PropVariantGuard &) = delete;
+    PropVariantGuard &operator=(const PropVariantGuard &) = delete;
+
+    PROPVARIANT *get() noexcept { return &m_value; }
+    const PROPVARIANT &value() const noexcept { return m_value; }
+
+    void clear() noexcept
+    {
+        PropVariantClear(&m_value);
+        PropVariantInit(&m_value);
+    }
+
+private:
+    PROPVARIANT m_value{};
+};
+
+class HandleGuard
+{
+public:
+    explicit HandleGuard(HANDLE h = nullptr) : m_handle(h) {}
+    ~HandleGuard()
+    {
+        if (m_handle) {
+            CloseHandle(m_handle);
+        }
+    }
+
+    HandleGuard(const HandleGuard &) = delete;
+    HandleGuard &operator=(const HandleGuard &) = delete;
+
+    HANDLE get() const noexcept { return m_handle; }
+    explicit operator bool() const noexcept { return m_handle != nullptr; }
+
+    HANDLE release() noexcept
+    {
+        HANDLE h = m_handle;
+        m_handle = nullptr;
+        return h;
+    }
+
+private:
+    HANDLE m_handle = nullptr;
+};
+
+class ComScope
+{
+public:
+    explicit ComScope(DWORD coInit)
+    {
+        const HRESULT hr = CoInitializeEx(nullptr, coInit);
+        m_initialized = SUCCEEDED(hr);
+    }
+    ~ComScope()
+    {
+        if (m_initialized) {
+            CoUninitialize();
+        }
+    }
+
+    ComScope(const ComScope &) = delete;
+    ComScope &operator=(const ComScope &) = delete;
+
+private:
+    bool m_initialized = false;
+};
+
+} // namespace
+
+bool checkStatus(HRESULT result, QString message = "", std::list<HRESULT> goodStatuses = {S_OK});
+#define checkCall(foo, returnval, message)                                               \
+    do {                                                                                 \
+        if (!checkStatus(foo, QString(message) + " " + QString::number(__LINE__))) {     \
+            return returnval;                                                            \
+        }                                                                                \
+    } while (false)
+
+#define checkEnumerator(returnval)        \
+    do {                                  \
+        if (!m_enumerator) {              \
+            qCritical() << "no enumerator"; \
+            return returnval;             \
+        }                                 \
+    } while (false)
 
 WasapiPlugin::WasapiPlugin()
 {
@@ -51,6 +209,7 @@ WasapiPlugin::~WasapiPlugin()
 {
     if (m_enumerator) {
         m_enumerator->Release();
+        m_enumerator = nullptr;
     }
 }
 
@@ -64,53 +223,70 @@ DeviceInfo::List WasapiPlugin::getDeviceInfoList() const
     checkEnumerator({});
     UINT count = 0;
     DeviceInfo::List list = {};
-    IMMDeviceCollection *devices = nullptr;
+    ComPtr<IMMDeviceCollection> devices;
 
     checkCall(m_enumerator->EnumAudioEndpoints(
                   EDataFlow::eAll,
                   DEVICE_STATE_ACTIVE,
-                  &devices),
+                  devices.put()),
               list,
               "EnumAudioEndpoints");
 
     checkCall(devices->GetCount(&count), {}, "GetCount");
 
+    // PKEY_Device_FriendlyName
+    static constexpr PROPERTYKEY kDeviceFriendlyName = {
+        { 0xa45c254e, 0xdf1c, 0x4efd, { 0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0 } },
+        14
+    };
+
     for (ULONG i = 0; i < count; ++i) {
-        IMMDevice *device = nullptr;
-        IMMEndpoint *endpoint = nullptr;
+        ComPtr<IMMDevice> device;
+        ComPtr<IMMEndpoint> endpoint;
+        ComPtr<IPropertyStore> properties;
+        CoTaskMemPtr<WCHAR> deviceID;
+        PropVariantGuard propertyValue;
         EDataFlow deviceFlow = eAll;
-        IPropertyStore *properties = nullptr;
-        WAVEFORMATEX *deviceFormat;
         UINT channelCount = 0;
-        LPWSTR deviceID = nullptr;
-        PROPVARIANT propertyValue;
-        PropVariantInit(&propertyValue);
 
-        checkCall(devices->Item(i, &device), list, "GetDevice");
-        checkCall(device->GetId(&deviceID), list, "GetId");
+        if (!checkStatus(devices->Item(i, device.put()), "GetDevice")) {
+            continue;
+        }
+        if (!checkStatus(device->GetId(deviceID.put()), "GetId")) {
+            continue;
+        }
+        if (!checkStatus(device->QueryInterface(__uuidof(IMMEndpoint), reinterpret_cast<void **>(endpoint.put())),
+                         "IMMEndpoint")) {
+            continue;
+        }
+        if (!checkStatus(endpoint->GetDataFlow(&deviceFlow), "GetDataFlow")) {
+            continue;
+        }
 
-        checkCall(device->QueryInterface(__uuidof(IMMEndpoint), reinterpret_cast<void **>(&endpoint)), list, "IMMEndpoint");
-        checkCall(endpoint->GetDataFlow(&deviceFlow), list, "GetDataFlow");
-
-        DeviceInfo info(QString::fromWCharArray(deviceID), name());
-
+        DeviceInfo info(QString::fromWCharArray(deviceID.get()), name());
         if (list.indexOf(info) != -1) {
             continue;
         }
-        checkCall(device->OpenPropertyStore(STGM_READ, &properties), list, "OpenPropertyStore");
+        if (!checkStatus(device->OpenPropertyStore(STGM_READ, properties.put()), "OpenPropertyStore")) {
+            continue;
+        }
 
-        // PKEY_Device_FriendlyName
-        static PROPERTYKEY key_Device_FriendlyName;
-        GUID IDevice_FriendlyName = { 0xa45c254e, 0xdf1c, 0x4efd, { 0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0 } };
-        key_Device_FriendlyName.pid = 14;
-        key_Device_FriendlyName.fmtid = IDevice_FriendlyName;
+        if (!checkStatus(properties->GetValue(kDeviceFriendlyName, propertyValue.get()), "PKEY_Device_FriendlyName")) {
+            continue;
+        }
+        if (propertyValue.value().vt == VT_LPWSTR && propertyValue.value().pwszVal) {
+            info.setName(QString::fromWCharArray(propertyValue.value().pwszVal));
+        }
+        propertyValue.clear();
 
-        checkCall(properties->GetValue(key_Device_FriendlyName, &propertyValue), list, "PKEY_Device_FriendlyName");
-        info.setName(QString::fromWCharArray(propertyValue.pwszVal));
-
-        checkCall(properties->GetValue(PKEY_AudioEngine_DeviceFormat, &propertyValue), list, "PKEY_AudioEngine_DeviceFormat");
-        deviceFormat = reinterpret_cast<WAVEFORMATEX *>(propertyValue.blob.pBlobData);
-        if (deviceFormat) {
+        if (!checkStatus(properties->GetValue(PKEY_AudioEngine_DeviceFormat, propertyValue.get()),
+                         "PKEY_AudioEngine_DeviceFormat")) {
+            continue;
+        }
+        if (propertyValue.value().vt == VT_BLOB &&
+            propertyValue.value().blob.cbSize >= sizeof(WAVEFORMATEX) &&
+            propertyValue.value().blob.pBlobData) {
+            const auto *deviceFormat = reinterpret_cast<const WAVEFORMATEX *>(propertyValue.value().blob.pBlobData);
             info.setDefaultSampleRate(deviceFormat->nSamplesPerSec);
             channelCount = deviceFormat->nChannels;
         }
@@ -121,7 +297,7 @@ DeviceInfo::List WasapiPlugin::getDeviceInfoList() const
         }
 
         QStringList channelNames = {};
-        channelNames.reserve(channelCount);
+        channelNames.reserve(static_cast<qsizetype>(channelCount));
         for (UINT currentChannel = 1; currentChannel <= channelCount; ++currentChannel) {
             channelNames.push_back(QString::number(currentChannel));
         }
@@ -133,15 +309,10 @@ DeviceInfo::List WasapiPlugin::getDeviceInfoList() const
             info.setInputChannels(channelNames);
             break;
         default:
-            ;
+            break;
         }
         list.push_back(info);
-
-        CoTaskMemFree(deviceFormat);
-        properties->Release();
-        device->Release();
     }
-    devices->Release();
     return list;
 }
 
@@ -149,18 +320,16 @@ DeviceInfo::Id WasapiPlugin::defaultDeviceId(const Plugin::Direction &mode) cons
 {
     checkEnumerator({});
     DeviceInfo::Id id = {};
-    IMMDevice *device = nullptr;
-    LPWSTR deviceID = nullptr;
+    ComPtr<IMMDevice> device;
+    CoTaskMemPtr<WCHAR> deviceID;
     EDataFlow flow = (mode == Direction::Input ? eCapture : eRender);
 
-    checkCall(m_enumerator->GetDefaultAudioEndpoint(flow, ERole::eMultimedia, &device),
+    checkCall(m_enumerator->GetDefaultAudioEndpoint(flow, ERole::eMultimedia, device.put()),
               id,
               "GetDefaultAudioEndpoint");
 
-    checkCall(device->GetId(&deviceID), id, "GetId");
-    id = QString::fromWCharArray(deviceID);
-    device->Release();
-
+    checkCall(device->GetId(deviceID.put()), id, "GetId");
+    id = QString::fromWCharArray(deviceID.get());
     return id;
 }
 
@@ -168,7 +337,7 @@ Format WasapiPlugin::deviceFormat(const DeviceInfo::Id &id, const Plugin::Direct
 {
     checkEnumerator({});
     auto list = getDeviceInfoList();
-    auto it = std::find_if(list.begin(), list.end(), [&id](auto & e) {
+    auto it = std::find_if(list.begin(), list.end(), [&id](auto &e) {
         return e.id() == id;
     });
 
@@ -176,8 +345,8 @@ Format WasapiPlugin::deviceFormat(const DeviceInfo::Id &id, const Plugin::Direct
         return {};
     }
     auto device = *it;
-    unsigned int channelCount = (mode == Direction::Input ? device.inputChannels().count() :
-                                 device.outputChannels().count());
+    unsigned int channelCount = static_cast<unsigned int>(
+        mode == Direction::Input ? device.inputChannels().count() : device.outputChannels().count());
 
     return {
         device.defaultSampleRate(),
@@ -188,105 +357,108 @@ Format WasapiPlugin::deviceFormat(const DeviceInfo::Id &id, const Plugin::Direct
 QDebug operator << (QDebug dbg, const WAVEFORMATEX &format)
 {
     dbg.nospace() << "\nWAVEFORMATEX: {"
-                    << "nChannels: "        << format.nChannels << " "
-                    << "nAvgBytesPerSec: "  << format.nAvgBytesPerSec << " "
-                    << "nBlockAlign: "      << format.nBlockAlign << " "
-                    << "nSamplesPerSec: "   << format.nSamplesPerSec << " "
-                    << "wBitsPerSample: "   << format.wBitsPerSample << " "
-                    << "wFormatTag: "       << format.wFormatTag << " "
-                    << "cbSize: "           << format.cbSize << " "
-                    << "} \n";
+                  << "nChannels: "        << format.nChannels << " "
+                  << "nAvgBytesPerSec: "  << format.nAvgBytesPerSec << " "
+                  << "nBlockAlign: "      << format.nBlockAlign << " "
+                  << "nSamplesPerSec: "   << format.nSamplesPerSec << " "
+                  << "wBitsPerSample: "   << format.wBitsPerSample << " "
+                  << "wFormatTag: "       << format.wFormatTag << " "
+                  << "cbSize: "           << format.cbSize << " "
+                  << "} \n";
 
-        return dbg.maybeSpace();
+    return dbg.maybeSpace();
 }
 
 QDebug operator << (QDebug dbg, const _GUID &guid)
 {
     dbg.nospace() << "{"
-                    << guid.Data1 << ":"
-                    << guid.Data2 << ":"
-                    << guid.Data3 << ":"
-                    << guid.Data4[0] << guid.Data4[1] << guid.Data4[2] << guid.Data4[3]
-                    << guid.Data4[4] << guid.Data4[5] << guid.Data4[6] << guid.Data4[7]
-                    << "}";
+                  << guid.Data1 << ":"
+                  << guid.Data2 << ":"
+                  << guid.Data3 << ":"
+                  << guid.Data4[0] << guid.Data4[1] << guid.Data4[2] << guid.Data4[3]
+                  << guid.Data4[4] << guid.Data4[5] << guid.Data4[6] << guid.Data4[7]
+                  << "}";
 
-        return dbg.maybeSpace();
+    return dbg.maybeSpace();
 }
+
 Stream *WasapiPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction &mode, const Format &format,
                            QIODevice *endpoint)
 {
-    checkEnumerator({});
-    Stream *stream = nullptr;
-    IMMDevice *device = nullptr;
-    IAudioClient *client;
-    UINT32 bufferSizeInFrames, bytesPerFrame;
-    HANDLE streamReadyEvent = CreateEvent(nullptr, false, false, nullptr);
-    LPWSTR deviceID = new WCHAR[id.length() * 2];
-    auto end = id.toWCharArray(deviceID);
-    deviceID[end] = '\0';
+    checkEnumerator(nullptr);
+    if (id.isEmpty() || !endpoint) {
+        return nullptr;
+    }
+
+    HandleGuard streamReadyEvent(CreateEvent(nullptr, FALSE, FALSE, nullptr));
     if (!streamReadyEvent) {
         qCritical() << "can't start stream without event handle";
         return nullptr;
     }
 
-    CoInitialize(nullptr);
+    ComScope com(COINIT_APARTMENTTHREADED);
+    const std::wstring deviceID = id.toStdWString();
 
-    checkCall(m_enumerator->GetDevice(deviceID, &device), nullptr, "GetDevice");
-    checkCall(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, NULL, reinterpret_cast<void **>(&client)),
+    ComPtr<IMMDevice> device;
+    ComPtr<IAudioClient> client;
+    checkCall(m_enumerator->GetDevice(deviceID.c_str(), device.put()), nullptr, "GetDevice");
+    checkCall(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void **>(client.put())),
               nullptr,
               "Activate IAudioClient");
 
-    WAVEFORMATEX *p_waveFormat = nullptr;
+    CoTaskMemPtr<WAVEFORMATEX> waveFormat;
     Format streamFormat = format;
-    checkCall(client->GetMixFormat(&p_waveFormat), nullptr, "GitMixFormat");
+    checkCall(client->GetMixFormat(waveFormat.put()), nullptr, "GetMixFormat");
 
-    streamFormat.sampleRate = p_waveFormat->nSamplesPerSec;
-    if (p_waveFormat->wFormatTag != WAVE_FORMAT_EXTENSIBLE) {
-        p_waveFormat->wFormatTag = WAVE_FORMAT_IEEE_FLOAT;
-        p_waveFormat->nChannels = streamFormat.channelCount;
-        p_waveFormat->nSamplesPerSec = streamFormat.sampleRate;
-        p_waveFormat->wBitsPerSample = sizeof(float) * 8;
-        p_waveFormat->nAvgBytesPerSec = p_waveFormat->nChannels * p_waveFormat->nSamplesPerSec * p_waveFormat->wBitsPerSample / 8;
-        p_waveFormat->nBlockAlign = p_waveFormat->nChannels * sizeof(float);
-        p_waveFormat->cbSize = 0;
-    }
-    if (p_waveFormat->wFormatTag == WAVE_FORMAT_EXTENSIBLE){
-        auto formatEx = reinterpret_cast<WAVEFORMATEXTENSIBLE *>(p_waveFormat);
+    streamFormat.sampleRate = waveFormat->nSamplesPerSec;
+    const WORD channels = static_cast<WORD>(streamFormat.channelCount);
+    const WORD blockAlign = static_cast<WORD>(channels * sizeof(float));
+    const DWORD byteRate = static_cast<DWORD>(streamFormat.sampleRate) * blockAlign;
+
+    if (waveFormat->wFormatTag != WAVE_FORMAT_EXTENSIBLE) {
+        waveFormat->wFormatTag = WAVE_FORMAT_IEEE_FLOAT;
+        waveFormat->nChannels = channels;
+        waveFormat->nSamplesPerSec = streamFormat.sampleRate;
+        waveFormat->wBitsPerSample = static_cast<WORD>(sizeof(float) * 8);
+        waveFormat->nAvgBytesPerSec = byteRate;
+        waveFormat->nBlockAlign = blockAlign;
+        waveFormat->cbSize = 0;
+    } else {
+        auto *formatEx = reinterpret_cast<WAVEFORMATEXTENSIBLE *>(waveFormat.get());
         formatEx->Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
-        formatEx->Format.nChannels = streamFormat.channelCount;
-        formatEx->dwChannelMask = std::pow(2, streamFormat.channelCount) - 1;
-
-        //TODO: use to debug max 2 output channels
-        //qDebug() << formatEx->Format.nChannels << Qt::bin << formatEx->dwChannelMask;
+        formatEx->Format.nChannels = channels;
+        formatEx->dwChannelMask = (streamFormat.channelCount >= 32)
+                                      ? 0xFFFFFFFFu
+                                      : ((1u << streamFormat.channelCount) - 1u);
         formatEx->Format.nSamplesPerSec = streamFormat.sampleRate;
-        formatEx->Format.wBitsPerSample = sizeof(float) * 8;
-        formatEx->Format.nAvgBytesPerSec = formatEx->Format.nChannels * formatEx->Format.nSamplesPerSec * formatEx->Format.wBitsPerSample / 8;
-        formatEx->Format.nBlockAlign = formatEx->Format.nChannels * sizeof(float);
-        //formatEx->Format.cbSize = 22;
-
+        formatEx->Format.wBitsPerSample = static_cast<WORD>(sizeof(float) * 8);
+        formatEx->Format.nAvgBytesPerSec = byteRate;
+        formatEx->Format.nBlockAlign = blockAlign;
         formatEx->Samples.wValidBitsPerSample = 32;
         formatEx->SubFormat = KSDATAFORMAT_SUBTYPE_IEEE_FLOAT;
     }
 
-    REFERENCE_TIME defaultPeriod;
+    REFERENCE_TIME defaultPeriod = 0;
     checkCall(client->GetDevicePeriod(&defaultPeriod, nullptr), nullptr, "GetDevicePeriod");
 
     checkCall(client->Initialize(AUDCLNT_SHAREMODE_SHARED,
                                  AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
-                                 defaultPeriod * 10, 0, p_waveFormat, NULL),
+                                 defaultPeriod * 10, 0, waveFormat.get(), nullptr),
               nullptr,
               "Initialize audio client");
 
-    checkCall(client->SetEventHandle(streamReadyEvent), nullptr, "SetEventHandle");
+    checkCall(client->SetEventHandle(streamReadyEvent.get()), nullptr, "SetEventHandle");
 
+    UINT32 bufferSizeInFrames = 0;
     checkCall(client->GetBufferSize(&bufferSizeInFrames), nullptr, "GetBufferSize");
-    bytesPerFrame = p_waveFormat->nBlockAlign;
-    CoTaskMemFree(p_waveFormat);
+    const UINT32 bytesPerFrame = waveFormat->nBlockAlign;
+    waveFormat.reset();
 
+    Stream *stream = nullptr;
     switch (mode) {
     case Output: {
-        IAudioRenderClient *renderClient = nullptr;
-        checkCall(client->GetService(__uuidof(IAudioRenderClient), reinterpret_cast<void **>(&renderClient)),
+        ComPtr<IAudioRenderClient> renderClient;
+        checkCall(client->GetService(__uuidof(IAudioRenderClient), reinterpret_cast<void **>(renderClient.put())),
                   nullptr,
                   "GetService IAudioRenderClient");
 
@@ -295,42 +467,66 @@ Stream *WasapiPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction &mo
         endpoint->open(QIODevice::ReadOnly);
 
         stream = new Stream(streamFormat);
+        IAudioClient *rawClient = client.release();
+        IAudioRenderClient *rawRenderClient = renderClient.release();
+        HANDLE rawEvent = streamReadyEvent.release();
+
         QThread *audioEndpointThread = QThread::create(
-        [stream, renderClient, endpoint, streamReadyEvent, client, bufferSizeInFrames, bytesPerFrame]() {
-            BYTE *data;
-            UINT32 padding, framesAvailable;
-            while (stream->active() && endpoint->isOpen()
-                   && (WaitForSingleObject(streamReadyEvent, 1000) == WAIT_OBJECT_0)) {
-                // The stream may have been closed while this worker was waiting.
-                if (!stream->active() || !endpoint->isOpen())
+        [stream, rawRenderClient, endpoint, rawEvent, rawClient, bufferSizeInFrames, bytesPerFrame]() {
+            ComScope workerCom(COINIT_MULTITHREADED);
+            BYTE *data = nullptr;
+            UINT32 padding = 0;
+
+            while (stream->active() && endpoint->isOpen()) {
+                const DWORD waitResult = WaitForSingleObject(rawEvent, 1000);
+                if (waitResult == WAIT_TIMEOUT) {
+                    continue;
+                }
+                if (waitResult != WAIT_OBJECT_0 || !stream->active() || !endpoint->isOpen()) {
                     break;
-                checkStatus(client->GetCurrentPadding(&padding), "GetCurrentPadding");
-                framesAvailable = bufferSizeInFrames - padding;
-                if (checkStatus(renderClient->GetBuffer(framesAvailable, &data), "GetBuffer")) {
-                    endpoint->read(reinterpret_cast<char *>(data), framesAvailable * bytesPerFrame);
-                    checkStatus(renderClient->ReleaseBuffer(framesAvailable, 0x00), "ReleaseBuffer");
+                }
+                if (!checkStatus(rawClient->GetCurrentPadding(&padding), "GetCurrentPadding")) {
+                    break;
+                }
+                if (padding >= bufferSizeInFrames) {
+                    continue;
+                }
+                const UINT32 framesAvailable = bufferSizeInFrames - padding;
+                if (!checkStatus(rawRenderClient->GetBuffer(framesAvailable, &data), "GetBuffer")) {
+                    break;
+                }
+                const qint64 expectedBytes = static_cast<qint64>(framesAvailable) * bytesPerFrame;
+                const qint64 bytesRead = endpoint->read(reinterpret_cast<char *>(data), expectedBytes);
+                if (bytesRead < expectedBytes) {
+                    const qint64 validBytes = std::max<qint64>(0, bytesRead);
+                    std::memset(data + validBytes, 0, static_cast<std::size_t>(expectedBytes - validBytes));
+                }
+                if (!checkStatus(rawRenderClient->ReleaseBuffer(framesAvailable, 0x00), "ReleaseBuffer")) {
+                    break;
                 }
             }
-            checkStatus(client->Stop(), "stop client");
+            checkStatus(rawClient->Stop(), "stop client");
         });
         audioEndpointThread->start();
 
-        connect(stream, &Stream::closeMe, this, [stream, endpoint, client, audioEndpointThread, renderClient,
-                streamReadyEvent]() {
-            // Stream::close() clears its atomic active flag before emitting closeMe.
+        connect(stream, &Stream::closeMe, this, [stream, endpoint, rawClient, audioEndpointThread, rawRenderClient,
+                rawEvent]() {
+            // Wake WaitForSingleObject immediately instead of stalling up to 1000 ms on close.
+            SetEvent(rawEvent);
             audioEndpointThread->wait();
+            delete audioEndpointThread;
             endpoint->close();
-            CloseHandle(streamReadyEvent);
-            renderClient->Release();
-            client->Release();
+            CloseHandle(rawEvent);
+            rawRenderClient->Release();
+            rawClient->Release();
             stream->deleteLater();
         }, Qt::DirectConnection);
         break;
     }
 
     case Input: {
-        IAudioCaptureClient *captureClient = nullptr;
-        checkCall(client->GetService(__uuidof(IAudioCaptureClient), reinterpret_cast<void **>(&captureClient)),
+        ComPtr<IAudioCaptureClient> captureClient;
+        checkCall(client->GetService(__uuidof(IAudioCaptureClient), reinterpret_cast<void **>(captureClient.put())),
                   nullptr,
                   "GetService IAudioCaptureClient");
 
@@ -338,39 +534,75 @@ Stream *WasapiPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction &mo
 
         endpoint->open(QIODevice::WriteOnly);
         stream = new Stream(streamFormat);
+        IAudioClient *rawClient = client.release();
+        IAudioCaptureClient *rawCaptureClient = captureClient.release();
+        HANDLE rawEvent = streamReadyEvent.release();
 
         QThread *audioEndpointThread = QThread::create(
-        [stream, captureClient, endpoint, streamReadyEvent, client, bytesPerFrame]() {
-            BYTE *data;
-            UINT32 availableFramesCount;
-            DWORD flags;
+        [stream, rawCaptureClient, endpoint, rawEvent, rawClient, bytesPerFrame]() {
+            ComScope workerCom(COINIT_MULTITHREADED);
+            BYTE *data = nullptr;
+            UINT32 availableFramesCount = 0;
+            DWORD flags = 0;
+            std::vector<char> silenceBuffer;
 
-            while (stream->active() && endpoint->isOpen()
-                   && (WaitForSingleObject(streamReadyEvent, 1000) == WAIT_OBJECT_0)) {
-                if (!stream->active() || !endpoint->isOpen())
-                    break;
-                checkStatus(captureClient->GetNextPacketSize(&availableFramesCount), "GetNextPacketSize");
-                if (availableFramesCount == 0) {
+            while (stream->active() && endpoint->isOpen()) {
+                const DWORD waitResult = WaitForSingleObject(rawEvent, 1000);
+                if (waitResult == WAIT_TIMEOUT) {
                     continue;
                 }
-                if (checkStatus(captureClient->GetBuffer(&data, &availableFramesCount, &flags, NULL, NULL), "GetBuffer")) {
-                    if (!(flags & AUDCLNT_BUFFERFLAGS_SILENT)) {
-                        endpoint->write(reinterpret_cast<char *>(data), availableFramesCount * bytesPerFrame);
-                    }
-                    checkStatus(captureClient->ReleaseBuffer(availableFramesCount), "ReleaseBuffer");
+                if (waitResult != WAIT_OBJECT_0 || !stream->active() || !endpoint->isOpen()) {
+                    break;
                 }
 
-                QCoreApplication::processEvents();
+                // Drain every queued capture packet so multi-packet bursts never fall behind.
+                bool deviceFailed = false;
+                while (stream->active() && endpoint->isOpen()) {
+                    if (!checkStatus(rawCaptureClient->GetNextPacketSize(&availableFramesCount), "GetNextPacketSize")) {
+                        deviceFailed = true;
+                        break;
+                    }
+                    if (availableFramesCount == 0) {
+                        break;
+                    }
+                    if (!checkStatus(rawCaptureClient->GetBuffer(&data, &availableFramesCount, &flags, nullptr, nullptr),
+                                     "GetBuffer")) {
+                        deviceFailed = true;
+                        break;
+                    }
+                    const qint64 byteCount = static_cast<qint64>(availableFramesCount) * bytesPerFrame;
+                    if (byteCount > 0) {
+                        if (flags & AUDCLNT_BUFFERFLAGS_SILENT) {
+                            // Keep sample timing and phase aligned when Windows flags silent packets.
+                            if (silenceBuffer.size() < static_cast<std::size_t>(byteCount)) {
+                                silenceBuffer.assign(static_cast<std::size_t>(byteCount), 0);
+                            }
+                            endpoint->write(silenceBuffer.data(), byteCount);
+                        } else if (data) {
+                            endpoint->write(reinterpret_cast<char *>(data), byteCount);
+                        }
+                    }
+                    if (!checkStatus(rawCaptureClient->ReleaseBuffer(availableFramesCount), "ReleaseBuffer")) {
+                        deviceFailed = true;
+                        break;
+                    }
+                }
+                if (deviceFailed) {
+                    break;
+                }
             }
-            checkStatus(client->Stop(), "stop client");
-            CloseHandle(streamReadyEvent);
-            captureClient->Release();
-            client->Release();
+            checkStatus(rawClient->Stop(), "stop client");
         });
 
-        connect(stream, &Stream::closeMe, this, [stream, endpoint, audioEndpointThread]() {
+        connect(stream, &Stream::closeMe, this, [stream, endpoint, rawClient, audioEndpointThread, rawCaptureClient,
+                rawEvent]() {
+            SetEvent(rawEvent);
             audioEndpointThread->wait();
+            delete audioEndpointThread;
             endpoint->close();
+            CloseHandle(rawEvent);
+            rawCaptureClient->Release();
+            rawClient->Release();
             stream->deleteLater();
         }, Qt::DirectConnection);
         audioEndpointThread->start();
@@ -378,8 +610,6 @@ Stream *WasapiPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction &mo
     }
     }
 
-    delete[] deviceID;
-    device->Release();
     return stream;
 }
 
