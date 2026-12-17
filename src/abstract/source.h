@@ -30,6 +30,7 @@
 #include "shared/source_shared.h"
 
 class SourceList;
+Q_MOC_INCLUDE("sourcelist.h")
 
 namespace Abstract {
 

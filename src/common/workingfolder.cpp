@@ -20,7 +20,7 @@
 #include <QDir>
 #include <QStandardPaths>
 #include <QDebug>
-#include <QApplication>
+#include <QCoreApplication>
 
 QString workingfolder::logFilePath()
 {
@@ -42,10 +42,11 @@ QString workingfolder::settingsFilePath()
 
 QString workingfolder::commonPath()
 {
-    auto static path = QStandardPaths::writableLocation(QStandardPaths::DataLocation);
+    // Qt 5 DataLocation used the local data directory on Windows.
+    auto static path = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
 
-    if ( path.indexOf(QApplication::applicationName()) == -1) {
-        path += "/" + QApplication::applicationName();
+    if ( path.indexOf(QCoreApplication::applicationName()) == -1) {
+        path += "/" + QCoreApplication::applicationName();
     }
     if (!QDir(path).exists()) {
         QDir("/").mkpath(path);
@@ -53,4 +54,3 @@ QString workingfolder::commonPath()
 
     return path;
 }
-
