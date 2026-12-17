@@ -15,9 +15,9 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import QtQuick 2.7
-import QtQuick.Controls 2.1
-import QtQuick.Layouts 1.3
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
 import "qrc:/"
 
 Item {
@@ -28,10 +28,12 @@ Item {
     property bool chartable : true;
     property bool highlight : false;
     property string propertiesQml: "qrc:/source/MeasurementProperties.qml"
-    height: 50
+    implicitHeight: sourceRow.implicitHeight
+    height: Math.max(50, implicitHeight)
     width: (parent ? parent.width : 0)
 
     RowLayout {
+        id: sourceRow
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.rightMargin: 10
@@ -46,7 +48,7 @@ Item {
                 if (dataModel && dataModelData)
                     dataModelData.active = checked
             }
-            error: (dataModelData ? dataModelData.error : false)
+            error: (measurement.dataModelData ? measurement.dataModelData.error : false)
         }
 
         ColumnLayout {
@@ -55,16 +57,17 @@ Item {
             Label {
                 Layout.fillWidth: true
                 font.bold: highlight
+                wrapMode: Text.Wrap
                 text:  (dataModelData ? dataModelData.name : "")
             }
 
-            Meter {
+            LevelMeter {
                 dBV: (dataModelData ? dataModelData.level : 0)
                 peak:(dataModelData ? dataModelData.measurementPeak : 0)
                 width: parent.width
             }
 
-            Meter {
+            LevelMeter {
                 dBV: (dataModelData ? dataModelData.referenceLevel : 0)
                 peak:(dataModelData ? dataModelData.referencePeak : 0)
                 width: parent.width

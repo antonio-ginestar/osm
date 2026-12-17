@@ -15,13 +15,18 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import QtQuick 2.7
-import QtQuick.Controls 2.12
+import QtQuick
+import QtQuick.Controls
 
 Item {
     property alias stack: propertiesStack
     property var currentObject : null
     property var currentQml : null
+    // StackView sizes its page to the viewport; use the page's natural size
+    // rather than feeding that assigned height back into the outer layout.
+    implicitHeight: Math.max(120, (propertiesStack.currentItem
+                                  ? propertiesStack.currentItem.implicitHeight : 0)
+                             + 2 * propertiesStack.anchors.margins)
 
     StackView {
         id: propertiesStack

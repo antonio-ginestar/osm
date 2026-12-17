@@ -15,13 +15,12 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import QtQuick 2.15
-import QtQuick.Controls 1.4
-import QtQuick.Controls 2.12
-import QtQuick.Layouts 1.3
-import QtQml 2.2
-import QtQml.Models 2.3
-import QtQuick.Controls.Material 2.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQml
+import QtQml.Models
+import QtQuick.Controls.Material
 
 import SourceModel 1.0
 import OpenSoundMeter 1.0
@@ -39,12 +38,14 @@ import "source"
 Item {
     property Item list : sideList
     property int colorIndex: 6;
+    implicitWidth: Math.max(header.implicitWidth, generator.implicitWidth)
 
     ColumnLayout {
         anchors.fill: parent
         spacing: 5
 
         RowLayout {
+            id: header
             Layout.alignment: Qt.AlignHCenter
             DropDown {
                 id: chartsCount
@@ -84,7 +85,10 @@ Item {
             }
         }
 
-        Generator {}
+        Generator {
+            id: generator
+            Layout.fillWidth: true
+        }
 
         TargetTrace {
             visible: targetTraceModel.show
@@ -217,7 +221,7 @@ Item {
 
             MouseArea {
                 Layout.alignment: Qt.AlignCenter
-                Layout.preferredHeight: aboutButton.height + aboutButton.topPadding + aboutButton.bottomPadding
+                Layout.preferredHeight: aboutContents.implicitHeight
                 Layout.fillWidth: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: {
@@ -225,6 +229,7 @@ Item {
                 }
 
                 RowLayout {
+                    id: aboutContents
                     spacing: 0
                     anchors.fill: parent
                     Layout.alignment: Qt.AlignCenter
@@ -264,7 +269,6 @@ Item {
                         topPadding: 8
                         font.pointSize: 11
                         Material.foreground: Material.Indigo
-                        height: 48
                     }
 
                     Item {

@@ -16,17 +16,17 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import QtQuick 2.15
-import QtQuick.Controls 2.12
-import QtQuick.Layouts 1.3
-import QtQml 2.2
-import QtQml.Models 2.3
-import QtQuick.Controls.Material 2.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQml
+import QtQml.Models
+import QtQuick.Controls.Material
 
 import SourceModel 1.0
 import OpenSoundMeter 1.0
 import "elements"
-import "source"
+import "source" as SourceItem
 
 ListView {
     id: sideList
@@ -34,64 +34,64 @@ ListView {
 
     Component {
         id: measurementDelegate
-        Measurement {
-            width: sideList.width
+        SourceItem.Measurement {
+            width: parent ? parent.width : 0
             dataModel: modelData
             highlight: modelHighlight
         }
     }
     Component {
         id: storedDelegate
-        Stored {
-            width: sideList.width
+        SourceItem.Stored {
+            width: parent ? parent.width : 0
             dataModel: modelData
             highlight: modelHighlight
         }
     }
     Component {
         id: unionDelegate
-        Union {
-            width: sideList.width
+        SourceItem.Union {
+            width: parent ? parent.width : 0
             dataModel: modelData
             highlight: modelHighlight
         }
     }
     Component {
         id: standardLineDelegate
-        StandardLine {
-            width: sideList.width
+        SourceItem.StandardLine {
+            width: parent ? parent.width : 0
             dataModel: modelData
             highlight: modelHighlight
         }
     }
     Component {
         id: filterDelegate
-        Filter {
-            width: sideList.width
+        SourceItem.Filter {
+            width: parent ? parent.width : 0
             dataModel: modelData
             highlight: modelHighlight
         }
     }
     Component {
         id: equalizerDelegate
-        Equalizer {
-            width: sideList.width
+        SourceItem.Equalizer {
+            width: parent ? parent.width : 0
             dataModel: modelData
             highlight: modelHighlight
         }
     }
     Component {
         id: windowingDelegate
-        Windowing {
-            width: sideList.width
+        SourceItem.WindowingDelegate {
+            width: parent ? parent.width : 0
             dataModel: modelData
             highlight: modelHighlight
         }
     }
     Component {
         id: groupDelegate
-        Group {
-            width: sideList.width
+        SourceItem.Group {
+            width: parent ? parent.width : 0
             dataModel: modelData
             highlight: modelHighlight
         }
@@ -99,8 +99,8 @@ ListView {
 
     Component {
         id: remoteItemDelegate
-        RemoteItem {
-            width: sideList.width
+        SourceItem.RemoteItem {
+            width: parent ? parent.width : 0
             dataModel: modelData
             highlight: modelHighlight
         }
@@ -204,7 +204,8 @@ ListView {
             Item {
                 id: content
                 anchors { left: parent.left; right: parent.right }
-                height: loaded.height
+                height: Math.max(loaded.height, deleteButton.implicitHeight,
+                                 cloneButton.visible ? cloneButton.implicitHeight : 0)
                 Drag.active: dragArea.held
                 Drag.source: dragArea
                 Drag.hotSpot.x: width / 2
@@ -212,6 +213,8 @@ ListView {
 
                 Loader {
                     id: loaded
+                    width: content.width - deleteButton.width
+                           - (cloneButton.visible ? cloneButton.width + spacer.width : 0)
                     property var modelData: dragArea.source
                     property bool modelHighlight: index == sideList.currentIndex
                     sourceComponent: {
@@ -250,7 +253,7 @@ ListView {
                     font.family: "Osm"
                     text: "\uf24d"
                     anchors.right: spacer.left
-                    anchors.top: parent.top
+                    anchors.verticalCenter: parent.verticalCenter
                     flat: true
                     font.pixelSize: 14
                     rightPadding: 4
@@ -280,7 +283,7 @@ ListView {
                     font.family: "Osm"
                     text: "\ue801"
                     anchors.right: parent.right
-                    anchors.top: parent.top
+                    anchors.verticalCenter: parent.verticalCenter
                     flat: true
                     font.pixelSize: 14
                     rightPadding: 4
@@ -310,14 +313,14 @@ ListView {
                 ToolTip {
                     text: "delete source"
                     visible: deleteButton.hovered
-                    y: bottomPadding - deleteButton.height
+                    y: deleteButton.y + bottomPadding - deleteButton.height
                     x: content.width - rightPadding - availableWidth - leftMargin - rightMargin
                 }
 
                 ToolTip {
                     text: "clone source"
                     visible: cloneButton.hovered
-                    y: bottomPadding - cloneButton.height
+                    y: cloneButton.y + bottomPadding - cloneButton.height
                     x: content.width - rightPadding - availableWidth - leftMargin - rightMargin
                 }
             }

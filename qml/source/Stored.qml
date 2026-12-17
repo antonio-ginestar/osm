@@ -15,9 +15,9 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import QtQuick 2.7
-import QtQuick.Controls 2.1
-import QtQuick.Layouts 1.3
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
 import "qrc:/"
 
 Item {
@@ -28,10 +28,12 @@ Item {
     property bool chartable : true;
     property bool highlight : false;
     property string propertiesQml: "qrc:/source/StoredProperties.qml"
-    height: 50
+    implicitHeight: sourceRow.implicitHeight
+    height: Math.max(50, implicitHeight)
     width: parent.width
 
     RowLayout {
+        id: sourceRow
         width: parent.width
 
         MulticolorCheckBox {
@@ -54,6 +56,7 @@ Item {
             Label {
                 Layout.fillWidth: true
                 font.bold: highlight
+                wrapMode: Text.Wrap
                 text:  (dataModelData ? dataModelData.name : "")
             }
 

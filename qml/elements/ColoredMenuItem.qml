@@ -16,9 +16,9 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import QtQuick 2.15
-import QtQuick.Controls 2.12
-import QtQuick.Controls.Material 2.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
 
 MenuItem {
     id: control
@@ -40,7 +40,7 @@ MenuItem {
             y: 2
             width: 14
             height: 14
-            source: "qrc:/qt-project.org/imports/QtQuick/Controls.2/Material/images/check.png"
+            source: "qrc:/qt-project.org/imports/QtQuick/Controls/Material/images/check.png"
             fillMode: Image.PreserveAspectFit
 
             scale: control.checked ? 1 : 0
