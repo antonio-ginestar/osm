@@ -31,6 +31,15 @@ function(osm_configure_deployment target)
             "${CMAKE_CURRENT_BINARY_DIR}/OpenSoundMeter.rc"
         )
         set_target_properties(${target} PROPERTIES WIN32_EXECUTABLE TRUE)
+
+        # Bundle app-local MSVC runtime DLLs so staged Windows builds run portable without admin vc_redist.
+        set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
+        include(InstallRequiredSystemLibraries)
+        if(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS)
+            install(PROGRAMS ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS}
+                DESTINATION "${CMAKE_INSTALL_BINDIR}"
+            )
+        endif()
     elseif(UNIX)
         install(FILES "${PROJECT_SOURCE_DIR}/OpenSoundMeter.desktop"
             DESTINATION "${CMAKE_INSTALL_DATADIR}/applications"
@@ -49,6 +58,8 @@ function(osm_configure_deployment target)
     qt_generate_deploy_qml_app_script(
         TARGET ${target}
         OUTPUT_SCRIPT deploy_script
+        NO_TRANSLATIONS
+        NO_COMPILER_RUNTIME
         NO_UNSUPPORTED_PLATFORM_ERROR
     )
     install(SCRIPT "${deploy_script}")

@@ -21,6 +21,8 @@
 #include <QQuickStyle>
 #include <QQmlContext>
 #include <QFontDatabase>
+#include <QTimer>
+#include <cstring>
 #include "common/settings.h"
 #include "common/logger.h"
 #include "common/notifier.h"
@@ -50,19 +52,30 @@
 #endif
 
 #ifndef APP_GIT_VERSION
-#define APP_GIT_VERSION "unknow"
+#define APP_GIT_VERSION "unknown"
 #endif
 
 int main(int argc, char *argv[])
 {
+    bool smokeTest = false;
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--smoke-test") == 0) {
+            smokeTest = true;
+        }
+    }
+
     qInstallMessageHandler(logger::messageHandler);
 
 #ifdef GRAPH_METAL
-    QQuickWindow::setGraphicsApi(Chart::SeriesNode::chooseRhi());
+    if (qEnvironmentVariableIsEmpty("QT_QUICK_BACKEND")) {
+        QQuickWindow::setGraphicsApi(Chart::SeriesNode::chooseRhi());
+    }
 #elif defined(GRAPH_OPENGL)
-    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
-    QCoreApplication::setAttribute(Qt::AA_UseDesktopOpenGL);
-    QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
+    if (qEnvironmentVariableIsEmpty("QT_QUICK_BACKEND")) {
+        QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+        QCoreApplication::setAttribute(Qt::AA_UseDesktopOpenGL);
+        QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
+    }
 #ifdef Q_OS_MACOS
     QSurfaceFormat surfaceFormat;
     surfaceFormat.setMajorVersion(3);
@@ -140,6 +153,10 @@ int main(int argc, char *argv[])
 
     if (engine.rootObjects().isEmpty())
         return -1;
+
+    if (smokeTest) {
+        QTimer::singleShot(0, &app, &QCoreApplication::quit);
+    }
 
     return QApplication::exec();
 }

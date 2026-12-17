@@ -55,7 +55,7 @@ jobs:
 
       - name: Install Linux development libraries
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libgl1-mesa-dev
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libgl1-mesa-dev xvfb
 
       - name: Select Xcode 16.4
         if: runner.os == 'macOS'
@@ -93,7 +93,7 @@ jobs:
           -DBUILD_TESTING=ON -DOSM_GRAPH_BACKEND=${{ matrix.renderer }}
 
       - name: Build Release
-        run: cmake --build build --config Release --parallel 2
+        run: cmake --build build --config Release --parallel
 
       - name: Check QML
         run: cmake --build build --config Release --target all_qmllint
@@ -102,38 +102,77 @@ jobs:
         run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
 
       - name: Stage application
-        if: runner.os != 'Windows'
         run: cmake --install build --config Release --prefix "${{ github.workspace }}/build/stage"
-
-      - name: Stage Windows application and compiler runtime
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
-          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          if (-not $vsPath) { throw 'MSVC installation not found' }
-          $env:VCINSTALLDIR = Join-Path $vsPath 'VC'
-          cmake --install build --config Release --prefix "${{ github.workspace }}/build/stage"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not (Test-Path -LiteralPath build/stage/bin/vc_redist.x64.exe)) {
-            throw 'The staged application is missing the MSVC runtime installer'
-          }
 
       - name: Include license
         run: cmake -E copy LICENSE build/stage/LICENSE
 
+      - name: Smoke test staged Windows application (clean PATH)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $stage = Join-Path "${{ github.workspace }}" 'build/stage'
+          $required = @(
+            'bin/OpenSoundMeter.exe',
+            'bin/qt.conf',
+            'bin/vcruntime140.dll',
+            'plugins/platforms/qwindows.dll',
+            'qml/QtQuick'
+          )
+          foreach ($rel in $required) {
+            $full = Join-Path $stage $rel
+            if (-not (Test-Path -LiteralPath $full)) {
+              throw "Staged Windows bundle is missing required path: $rel"
+            }
+          }
+          $qtRoot = [System.IO.Path]::GetFullPath("${{ env.QT_ROOT_DIR }}")
+          $cleanPath = ($env:PATH -split ';') | Where-Object {
+            $_ -and -not ([System.IO.Path]::GetFullPath($_).StartsWith($qtRoot, [System.StringComparison]::OrdinalIgnoreCase))
+          }
+          $env:PATH = $cleanPath -join ';'
+          $env:QT_QUICK_BACKEND = 'software'
+          $proc = Start-Process -FilePath (Join-Path $stage 'bin/OpenSoundMeter.exe') -ArgumentList '--smoke-test' -Wait -PassThru
+          if ($proc.ExitCode -ne 0) {
+            throw "Windows smoke test failed with exit code $($proc.ExitCode)"
+          }
+
+      - name: Smoke test staged Linux application
+        if: runner.os == 'Linux'
+        run: >-
+          xvfb-run -a env QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software
+          "${{ github.workspace }}/build/stage/bin/OpenSoundMeter" --smoke-test
+
+      # Upload Windows folder directly so GitHub's artifact download is one portable zip (no tar-in-zip).
+      - name: Prepare Windows distribution folder
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path build/dist | Out-Null
+          Copy-Item -Recurse -Force build/stage build/dist/OpenSoundMeter
+
+      - name: Upload Windows application
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OpenSoundMeter-${{ matrix.id }}
+          path: build/dist/OpenSoundMeter
+          if-no-files-found: error
+          retention-days: 14
+
       # Tar preserves executable permissions and macOS framework symlinks.
-      - name: Archive staged application
+      - name: Archive staged Unix application
+        if: runner.os != 'Windows'
         working-directory: build/stage
         run: cmake -E tar cf "${{ github.workspace }}/OpenSoundMeter-${{ matrix.id }}.tar" --format=gnutar .
 
-      - name: Upload application
+      - name: Upload Unix application
+        if: runner.os != 'Windows'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: OpenSoundMeter-${{ matrix.id }}
           path: OpenSoundMeter-${{ matrix.id }}.tar
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
 
       - name: Upload diagnostic logs
         if: always()
@@ -190,3 +229,34 @@ jobs:
 
       - name: Run tests under ASan+UBSan
         run: ctest --preset linux-asan --no-tests=error
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [desktop, linux-debug-asan]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download Windows build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: OpenSoundMeter-windows-opengl
+          path: release-stage/OpenSoundMeter
+
+      - name: Package Windows zip and checksums
+        run: |
+          mkdir -p release-assets
+          TAG="${GITHUB_REF_NAME}"
+          ZIP_NAME="OpenSoundMeter-${TAG}-windows-x64.zip"
+          (cd release-stage && zip -r "../release-assets/${ZIP_NAME}" OpenSoundMeter)
+          (cd release-assets && sha256sum "${ZIP_NAME}" > SHA256SUMS.txt)
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          gh release create "${GITHUB_REF_NAME}"
+          release-assets/*
+          --title "Open Sound Meter ${GITHUB_REF_NAME}"
+          --generate-notes

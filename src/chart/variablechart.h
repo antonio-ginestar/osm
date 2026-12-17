@@ -74,7 +74,7 @@ private:
     SourceList *m_sources;
     Settings *m_settings;
     Type m_selected;
-    bool m_darkMode;
+    bool m_darkMode = false;
 
 };
 

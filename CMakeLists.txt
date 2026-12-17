@@ -22,6 +22,7 @@ add_library(osm_compile_options INTERFACE)
 target_compile_definitions(osm_compile_options INTERFACE QT_DEPRECATED_WARNINGS)
 if(MSVC)
     target_compile_options(osm_compile_options INTERFACE
+        /MP
         /W4
         /utf-8
         /permissive-
@@ -60,7 +61,8 @@ qt_standard_project_setup(REQUIRES 6.12)
 
 include(cmake/ApplicationSources.cmake)
 
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|arm)")
+string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" osm_processor)
+if(osm_processor MATCHES "^(aarch64|arm64|arm)")
     list(APPEND OSM_APPLICATION_SOURCES src/armmath.h)
 else()
     list(APPEND OSM_APPLICATION_SOURCES
