@@ -15,6 +15,7 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
+#include <algorithm>
 #include "coherence.h"
 #if defined(Q_PROCESSOR_X86_64)
 #include "ssemath.h"
@@ -82,13 +83,13 @@ float Coherence::value(unsigned int i) const noexcept
     return Crm.abs() / std::sqrt(Crr * Cmm);
 }
 
-GNU_ALIGN void Coherence::calculate(Abstract::Source::FTData *dst, FourierTransform *src)
+GNU_ALIGN void Coherence::calculate(Abstract::Data::FTData *dst, FourierTransform *src)
 {
     ++m_subpointer;
     if (m_subpointer >= m_depth)
         m_subpointer = 0;
 
-    float Crrmm[4], CrmAbs[4];
+    alignas(16) float Crrmm[4], CrmAbs[4];
     v4sf CrrmmVec, CrmAbsVec;
 
     for (unsigned int i = 0; i < m_Grr.size() ; i += 4) {
@@ -97,10 +98,10 @@ GNU_ALIGN void Coherence::calculate(Abstract::Source::FTData *dst, FourierTransf
         calculateMM(i, src);
         calculateRM(i, src);
 
-        Crrmm[0] = m_Crr[i    ] * m_Cmm[i    ];
-        Crrmm[1] = m_Crr[i + 1] * m_Cmm[i + 1];
-        Crrmm[2] = m_Crr[i + 2] * m_Cmm[i + 2];
-        Crrmm[3] = m_Crr[i + 3] * m_Cmm[i + 3];
+        Crrmm[0] = std::max(0.f, m_Crr[i    ]) * std::max(0.f, m_Cmm[i    ]);
+        Crrmm[1] = std::max(0.f, m_Crr[i + 1]) * std::max(0.f, m_Cmm[i + 1]);
+        Crrmm[2] = std::max(0.f, m_Crr[i + 2]) * std::max(0.f, m_Cmm[i + 2]);
+        Crrmm[3] = std::max(0.f, m_Crr[i + 3]) * std::max(0.f, m_Cmm[i + 3]);
 
         CrmAbs[0] = m_Crm[i    ].absSquared();
         CrmAbs[1] = m_Crm[i + 1].absSquared();
@@ -116,19 +117,18 @@ GNU_ALIGN void Coherence::calculate(Abstract::Source::FTData *dst, FourierTransf
         CrmAbsVec = _mm_div_ps(CrmAbsVec, CrrmmVec);
         _mm_store_ps(CrmAbs, CrmAbsVec);
 
-        dst[i    ].coherence = CrmAbs[0];
-        dst[i + 1].coherence = CrmAbs[1];
-        dst[i + 2].coherence = CrmAbs[2];
-        dst[i + 3].coherence = CrmAbs[3];
+        for (unsigned int k = 0; k < 4; ++k) {
+            dst[i + k].coherence = (Crrmm[k] > 0.f && std::isfinite(CrmAbs[k])) ? CrmAbs[k] : 0.f;
+        }
     }
 }
 
 void Coherence::calculateRR(unsigned int i, FourierTransform *src)
 {
-    m_Crr[i    ] -= m_Grr[i    ][m_subpointer];
-    m_Crr[i + 1] -= m_Grr[i + 1][m_subpointer];
-    m_Crr[i + 2] -= m_Grr[i + 2][m_subpointer];
-    m_Crr[i + 3] -= m_Grr[i + 3][m_subpointer];
+    m_Crr[i    ] = std::max(0.f, m_Crr[i    ] - m_Grr[i    ][m_subpointer]);
+    m_Crr[i + 1] = std::max(0.f, m_Crr[i + 1] - m_Grr[i + 1][m_subpointer]);
+    m_Crr[i + 2] = std::max(0.f, m_Crr[i + 2] - m_Grr[i + 2][m_subpointer]);
+    m_Crr[i + 3] = std::max(0.f, m_Crr[i + 3] - m_Grr[i + 3][m_subpointer]);
 
     m_Grr[i    ][m_subpointer] = src->bf(i    ).absSquared();
     m_Grr[i + 1][m_subpointer] = src->bf(i + 1).absSquared();
@@ -143,10 +143,10 @@ void Coherence::calculateRR(unsigned int i, FourierTransform *src)
 
 void Coherence::calculateMM(unsigned int i, FourierTransform *src)
 {
-    m_Cmm[i    ] -= m_Gmm[i    ][m_subpointer];
-    m_Cmm[i + 1] -= m_Gmm[i + 1][m_subpointer];
-    m_Cmm[i + 2] -= m_Gmm[i + 2][m_subpointer];
-    m_Cmm[i + 3] -= m_Gmm[i + 3][m_subpointer];
+    m_Cmm[i    ] = std::max(0.f, m_Cmm[i    ] - m_Gmm[i    ][m_subpointer]);
+    m_Cmm[i + 1] = std::max(0.f, m_Cmm[i + 1] - m_Gmm[i + 1][m_subpointer]);
+    m_Cmm[i + 2] = std::max(0.f, m_Cmm[i + 2] - m_Gmm[i + 2][m_subpointer]);
+    m_Cmm[i + 3] = std::max(0.f, m_Cmm[i + 3] - m_Gmm[i + 3][m_subpointer]);
 
     m_Gmm[i    ][m_subpointer] = src->af(i    ).absSquared();
     m_Gmm[i + 1][m_subpointer] = src->af(i + 1).absSquared();

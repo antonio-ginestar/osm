@@ -21,7 +21,7 @@
 #include <cmath>
 #include "./complex.h"
 #include "container/array.h"
-#include "abstract/source.h"
+#include "abstract/data.h"
 #include "fouriertransform.h"
 
 class Coherence

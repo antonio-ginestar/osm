@@ -216,6 +216,8 @@ GNU_ALIGN void FourierTransform::fast(bool reverse, bool ultrafast)
             m_integratedB += m_fastB[m_swapMap[i]].real;
         }
 
+        m_integratedA /= m_size;
+        m_integratedB /= m_size;
         for (unsigned int i = 0; i < m_size; i++) {
             m_fastA[i] -= m_integratedA;
             m_fastB[i] -= m_integratedB;
@@ -227,12 +229,7 @@ GNU_ALIGN void FourierTransform::fast(bool reverse, bool ultrafast)
     v4sf tmp0, tmp1, tmp2, tmp3, vw;
     v4sf tmpi = _mm_set_ps(1, -1, 1, -1);
 
-#if defined(_MSC_VER)
-    __declspec(align(16))
-#elif defined(Q_PROCESSOR_ARM)
-    __attribute__((aligned(16)))
-#endif
-    float stored[4];
+    alignas(16) float stored[4];
     unsigned long ultraLimit = m_size / 2;
     bool breakloop = false;
 
@@ -335,10 +332,7 @@ GNU_ALIGN void FourierTransform::transformSingleChannel(bool reverse)
     v4sf tmp0, tmp1, tmp2, tmp3, vw;
     v4sf tmpi = _mm_set_ps(1, -1, 1, -1);
 
-#ifdef _MSC_VER
-    __declspec(align(16))
-#endif
-    float stored[4];
+    alignas(16) float stored[4];
 
     float normalization = 1.f;
     if (!reverse) {
@@ -426,7 +420,7 @@ void FourierTransform::ufast()
 GNU_ALIGN void FourierTransform::log()
 {
     v4sf data, t, m;
-    float stored[4];
+    alignas(16) float stored[4];
     for (unsigned int i = 0; i < m_logBasis.size(); ++i) {
 
         data = _mm_set1_ps(0.f);
