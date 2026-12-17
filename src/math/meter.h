@@ -58,6 +58,14 @@ private:
     unsigned long m_size;
     data_t m_integrator, m_peak;
 
+    struct PeakCandidate {
+        data_t value;
+        size_t sampleIndex;
+    };
+    // Monotonic queue allocated with the window, never during add().
+    std::vector<PeakCandidate> m_peakCandidates;
+    size_t m_peakHead, m_peakCount, m_sampleIndex;
+
     static const std::map<Time, QString> m_timeMap;
 };
 

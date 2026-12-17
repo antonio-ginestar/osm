@@ -25,7 +25,8 @@ Meter::Meter(unsigned long size) :
     m_data(size), m_weighting(Weighting::Z), m_time(Fast),
     m_size(0),
     m_integrator(0.f),
-    m_peak(0.f)
+    m_peak(0.f),
+    m_peakCandidates(size), m_peakHead(0), m_peakCount(0), m_sampleIndex(0)
 {
 }
 
@@ -33,12 +34,17 @@ Meter::Meter(Weighting w, Time time) :
     m_data(DEFAULT_SIZE), m_weighting(w), m_time(time),
     m_size(0),
     m_integrator(0.f),
-    m_peak(0.f)
+    m_peak(0.f),
+    m_peakCandidates(DEFAULT_SIZE), m_peakHead(0), m_peakCount(0), m_sampleIndex(0)
 {
 
 }
 void Meter::add(const data_t &data) noexcept
 {
+    const size_t capacity = m_data.size();
+    if (capacity == 0) {
+        return;
+    }
     data_t d = std::pow(m_weighting(data), 2);
     if (std::isnan(d)) {
         d = 0;
@@ -60,10 +66,23 @@ void Meter::add(const data_t &data) noexcept
         m_integrator += d;
     }
 
-    if (qFuzzyCompare(m_peak, p)) {
-        m_peak = d;
+    // Expire the sample leaving the window, then remove smaller candidates
+    // from the tail: the newer sample will outlive all of them.
+    if (m_peakCount != 0 && m_peakCandidates[m_peakHead].sampleIndex == m_sampleIndex) {
+        m_peakHead = (m_peakHead + 1) % capacity;
+        --m_peakCount;
     }
-    m_peak = std::max(m_peak, d);
+    while (m_peakCount != 0) {
+        const size_t tail = (m_peakHead + m_peakCount - 1) % capacity;
+        if (m_peakCandidates[tail].value > d) {
+            break;
+        }
+        --m_peakCount;
+    }
+    m_peakCandidates[(m_peakHead + m_peakCount) % capacity] = {d, m_sampleIndex};
+    ++m_peakCount;
+    m_peak = m_peakCandidates[m_peakHead].value;
+    m_sampleIndex = (m_sampleIndex + 1) % capacity;
 
     if (m_integrator < 0.f)
         m_integrator = 0.f;
@@ -100,6 +119,9 @@ void Meter::reset() noexcept
     m_size = 0;
     m_integrator = 0.f;
     m_peak = 0.f;
+    m_peakHead = 0;
+    m_peakCount = 0;
+    m_sampleIndex = 0;
     m_data.clear();
 }
 
@@ -113,6 +135,7 @@ void Meter::setSampleRate(unsigned int sampleRate)
         m_data.resize(1 * sampleRate);
         break;
     }
+    m_peakCandidates.resize(m_data.size());
     m_weighting.setSampleRate(sampleRate);
     reset();
 }
