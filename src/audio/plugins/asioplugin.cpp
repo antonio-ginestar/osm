@@ -212,9 +212,9 @@ Stream *ASIOPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction &mode
     switch (mode) {
     case Input:
         endpoint->open(QIODevice::WriteOnly);
-        m_inputCallbacks[stream] = [endpoint, this](QVector<float> buffer) {
+        m_inputCallbacks[stream] = [endpoint](const QVector<float> &buffer) {
             if (endpoint->isWritable()) {
-                endpoint->write(reinterpret_cast<char *>(buffer.data()), m_inputBuffer.size() * sizeof (float));
+                endpoint->write(reinterpret_cast<const char *>(buffer.constData()), buffer.size() * sizeof (float));
             }
         };
         break;
