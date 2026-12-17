@@ -100,4 +100,25 @@ if(WIN32)
     target_link_libraries(wasapi_shutdown_test PRIVATE osm_compile_options Qt6::Test ole32)
 endif()
 
+string(TOUPPER "${OSM_GRAPH_BACKEND}" osm_test_graph_backend)
+if(osm_test_graph_backend STREQUAL "OPENGL")
+    qt_add_executable(series_buffers_test
+        series_buffers_test.cpp
+        "${PROJECT_SOURCE_DIR}/src/chart/opengl/seriesbuffers.h"
+    )
+    target_include_directories(series_buffers_test PRIVATE "${PROJECT_SOURCE_DIR}/src")
+    target_link_libraries(series_buffers_test PRIVATE
+        osm_compile_options
+        Qt6::Gui
+        Qt6::OpenGL
+        Qt6::Test
+    )
+    add_test(NAME series_buffers_test COMMAND series_buffers_test)
+    # Use offscreen QPA (matching QML layout tests) and disable LSan for GL driver globals.
+    set_tests_properties(series_buffers_test PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;ASAN_OPTIONS=detect_leaks=0"
+        TIMEOUT 20
+    )
+endif()
+
 include(dsp_tests.cmake)

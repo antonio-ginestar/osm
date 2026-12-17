@@ -40,6 +40,7 @@ function(osm_configure_render_backend target)
             src/chart/opengl/plotseriescreator.cpp
             src/chart/opengl/rtaseriesrenderer.cpp
             src/chart/opengl/rtaseriesrenderer.h
+            src/chart/opengl/seriesbuffers.h
             src/chart/opengl/seriesfbo.cpp
             src/chart/opengl/seriesfbo.h
             src/chart/opengl/seriesrenderer.cpp
