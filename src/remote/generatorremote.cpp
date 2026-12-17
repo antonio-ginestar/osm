@@ -217,6 +217,7 @@ void GeneratorRemote::connectProperties()
 
 void GeneratorRemote::dataError(const uint hash, const bool deactivate)
 {
+    Q_UNUSED(deactivate);
     if (hash != qHash(serverId())) {
         return;
     }

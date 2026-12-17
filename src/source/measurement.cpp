@@ -865,20 +865,18 @@ void Measurement::updateAudio()
     m_audioStream = nullptr;
     checkChannels();
     if (active()) {
-        std::async([this]() {
-            audio::Format format = audio::Client::getInstance()->deviceInputFormat(m_deviceId);
-            setSampleRate(format.sampleRate);
-            m_input.setCallback([this](const char *buffer, qint64 size) {
-                writeData(buffer, size);
-            });
-            m_audioStream = audio::Client::getInstance()->openInput(m_deviceId, &m_input, format);
-            if (!m_audioStream) {
-                setError();
-                return;
-            }
-            connect(m_audioStream, &audio::Stream::sampleRateChanged, this, &Measurement::onSampleRateChanged);
-            emit audioFormatChanged();
+        audio::Format format = audio::Client::getInstance()->deviceInputFormat(m_deviceId);
+        setSampleRate(format.sampleRate);
+        m_input.setCallback([this](const char *buffer, qint64 size) {
+            writeData(buffer, size);
         });
+        m_audioStream = audio::Client::getInstance()->openInput(m_deviceId, &m_input, format);
+        if (!m_audioStream) {
+            setError();
+            return;
+        }
+        connect(m_audioStream, &audio::Stream::sampleRateChanged, this, &Measurement::onSampleRateChanged);
+        emit audioFormatChanged();
     }
 }
 void Measurement::checkChannels()

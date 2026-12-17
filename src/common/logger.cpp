@@ -25,8 +25,8 @@ void logger::messageHandler(QtMsgType type, const QMessageLogContext &context, c
     QString formatedMessage = qFormatLogMessage(type, context, message);
     static QString lastMessage = "";
     static QFile outFile(workingfolder::logFilePath());
-    if (!outFile.isOpen()) {
-        outFile.open(QIODevice::WriteOnly | QIODevice::Append);
+    if (!outFile.isOpen() && !outFile.open(QIODevice::WriteOnly | QIODevice::Append)) {
+        return;
     }
     QTextStream textStream(&outFile);
 

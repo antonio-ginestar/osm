@@ -16,6 +16,33 @@ set(CMAKE_AUTORCC ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(QT_QML_GENERATE_QMLLS_INI ON)
 
+option(OSM_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer (GCC/Clang)" OFF)
+
+add_library(osm_compile_options INTERFACE)
+target_compile_definitions(osm_compile_options INTERFACE QT_DEPRECATED_WARNINGS)
+if(MSVC)
+    target_compile_options(osm_compile_options INTERFACE
+        /W4
+        /utf-8
+        /permissive-
+        /Zc:__cplusplus
+    )
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(osm_compile_options INTERFACE
+        -Wall
+        -Wextra
+    )
+    if(OSM_ENABLE_SANITIZERS)
+        target_compile_options(osm_compile_options INTERFACE
+            -fsanitize=address,undefined
+            -fno-omit-frame-pointer
+        )
+        target_link_options(osm_compile_options INTERFACE
+            -fsanitize=address,undefined
+        )
+    endif()
+endif()
+
 find_package(Qt6 6.12.0 REQUIRED COMPONENTS
     Core
     Gui
@@ -72,7 +99,6 @@ endif()
 
 target_compile_definitions(OpenSoundMeter PRIVATE
     APP_GIT_VERSION="${OSM_GIT_VERSION}"
-    QT_DEPRECATED_WARNINGS
     QT_MESSAGELOGCONTEXT
 )
 
@@ -88,6 +114,7 @@ target_include_directories(OpenSoundMeter PRIVATE
 )
 
 target_link_libraries(OpenSoundMeter PRIVATE
+    osm_compile_options
     Qt6::Core
     Qt6::Gui
     Qt6::Network

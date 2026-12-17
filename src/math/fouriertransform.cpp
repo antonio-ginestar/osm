@@ -451,7 +451,7 @@ GNU_ALIGN void FourierTransform::log()
             //_fastA[i] +=  w * inA[j];
             //_fastB[i] +=  w * inB[j];
             t    = _mm_set_ps(m_inA[pointer], m_inA[pointer], m_inB[pointer], m_inB[pointer]);
-            m    = _mm_mul_ps(t, m_logBasis[i].w[j]);
+            m    = _mm_mul_ps(t, m_logBasis[i].w[j].v);
             data = _mm_add_ps(data, m);
         }
         _mm_store_ps(stored, data);
@@ -492,7 +492,7 @@ GNU_ALIGN void FourierTransform::prepareLog()
         for (unsigned int j = 0; j < m_logBasis[i].N; ++j, ++phase) {
             w.polar(-2.f  * M_PI * phase * frequency);
             w *= m_window.pointGain(j, m_logBasis[i].N) / (norm * gain);
-            m_logBasis[i].w[j] = _mm_set_ps(w.imag, w.real, w.imag, w.real);
+            m_logBasis[i].w[j].v = _mm_set_ps(w.imag, w.real, w.imag, w.real);
         }
     }
 }

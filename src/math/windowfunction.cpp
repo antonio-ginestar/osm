@@ -91,6 +91,7 @@ float WindowFunction::pointGain(float i, unsigned int N) const
         return std::pow(M_E, power);
     }
     }
+    return 1.f;
 }
 
 WindowFunction::Type WindowFunction::type() const

@@ -129,10 +129,14 @@ private:
     //! fft swap map
     Container::array<unsigned int> m_swapMap;
 
+    struct alignas(16) AlignedV4sf {
+        v4sf v;
+    };
+
     struct LogBasisVector {
         unsigned int N;
         float frequency;
-        std::vector<v4sf> w;
+        std::vector<AlignedV4sf> w;
     };
     Container::array<LogBasisVector> m_logBasis;
 

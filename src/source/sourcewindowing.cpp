@@ -189,6 +189,8 @@ void Windowing::resizeData()
         case Mode::LTW3:
             m_dataFT.setLogWindowDenominator(25);
             break;
+        default:
+            break;
         }
         m_dataFT.prepare();
 
@@ -381,7 +383,7 @@ void Windowing::updateFromTimeDomain(const Shared::Source &source)
 
         m_impulseData[j].value = value;
         m_impulseData[j].time = m_source->impulseTime(i);
-        if (f == timeDomainSize()) {
+        if (static_cast<unsigned int>(f) == timeDomainSize()) {
             f = 0;
         }
         if (m_usedMode >= Mode::LTW1) {

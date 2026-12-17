@@ -45,6 +45,15 @@
             }
         },
         {
+            "name": "linux-asan",
+            "displayName": "Linux Debug ASan+UBSan (Ninja)",
+            "inherits": "linux-debug",
+            "binaryDir": "${sourceDir}/build-linux-asan",
+            "cacheVariables": {
+                "OSM_ENABLE_SANITIZERS": "ON"
+            }
+        },
+        {
             "name": "windows-release",
             "displayName": "Windows Release (Ninja)",
             "inherits": "base",
@@ -69,6 +78,10 @@
             "configurePreset": "linux-release"
         },
         {
+            "name": "linux-asan",
+            "configurePreset": "linux-asan"
+        },
+        {
             "name": "windows-release",
             "configurePreset": "windows-release"
         }
@@ -84,6 +97,13 @@
         {
             "name": "linux-release",
             "configurePreset": "linux-release",
+            "output": {
+                "outputOnFailure": true
+            }
+        },
+        {
+            "name": "linux-asan",
+            "configurePreset": "linux-asan",
             "output": {
                 "outputOnFailure": true
             }

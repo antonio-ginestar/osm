@@ -106,6 +106,7 @@ void LevelSeriesRenderer::renderSeries()
                 }
                 m_history.push_back( {time, level});
             }
+            break;
         case LevelPlot::Type::Leq:
             if (m_timer.elapsed() >= 1000) {
                 auto time = static_cast<float>(m_timer.restart()) / 1000.f;
