@@ -18,45 +18,50 @@
 #ifndef AVERAGING_H
 #define AVERAGING_H
 
-#include <queue>
+#include <algorithm>
+#include <cstddef>
+#include <vector>
 #include "complex.h"
-#include "container/fifo.h"
-#include "container/array.h"
 
 template<typename T> class Averaging
 {
-
 private:
-    typedef Container::Fifo<T> dataT;
-    Container::array<dataT> m_data;
-
-    Container::array<T> m_value;
-    Container::array<unsigned int> m_collected;
+    // Flat per-bin ring buffer: m_size * m_depth slots, avoiding per-sample heap allocations.
+    std::vector<T> m_ring;
+    std::vector<T> m_value;
+    std::vector<unsigned int> m_collected;
+    std::vector<unsigned int> m_count;
+    std::vector<unsigned int> m_head;
     float m_gain;
     unsigned int m_size;
     unsigned int m_depth;
 
+    static bool isValidSample(const T &v);
+
 public:
     Averaging():
-        m_data(),
-        m_value(),
-        m_collected(),
+        m_ring(1, T(0)),
+        m_value(1, T(0)),
+        m_collected(1, 0),
+        m_count(1, 0),
+        m_head(1, 0),
         m_gain(1.f),
         m_size(1),
         m_depth(1) {}
 
     void append(unsigned int i, const T &value);
-    T value(unsigned int i);
+    T value(unsigned int i) const;
 
     void setSize(unsigned int size)
     {
         m_size = size;
-        m_data.resize(m_size);
-        m_value.resize(m_size);
-        m_collected.resize(m_size);
-
-        reset();
+        m_ring.assign(static_cast<std::size_t>(m_size) * m_depth, T(0));
+        m_value.assign(m_size, T(0));
+        m_collected.assign(m_size, 0);
+        m_count.assign(m_size, 0);
+        m_head.assign(m_size, 0);
     }
+
     unsigned int size() const
     {
         return m_size;
@@ -64,8 +69,41 @@ public:
 
     void setDepth(unsigned int depth)
     {
+        depth = std::max(1u, depth);
+        if (depth == m_depth) {
+            return;
+        }
+
+        const unsigned int oldDepth = m_depth;
+        std::vector<T> newRing(static_cast<std::size_t>(m_size) * depth, T(0));
+
+        for (unsigned int i = 0; i < m_size; ++i) {
+            const unsigned int keep = std::min(m_count[i], depth);
+            const std::size_t oldBase = static_cast<std::size_t>(i) * oldDepth;
+            const std::size_t newBase = static_cast<std::size_t>(i) * depth;
+
+            // Keep the most recent `keep` entries in chronological order [0..keep).
+            const unsigned int oldestKept = (m_head[i] + oldDepth - keep) % oldDepth;
+            T sum = T(0);
+            unsigned int validCount = 0;
+            for (unsigned int k = 0; k < keep; ++k) {
+                const T sample = m_ring[oldBase + ((oldestKept + k) % oldDepth)];
+                newRing[newBase + k] = sample;
+                if (isValidSample(sample)) {
+                    sum += sample;
+                    ++validCount;
+                }
+            }
+            m_value[i] = sum;
+            m_collected[i] = validCount;
+            m_count[i] = keep;
+            m_head[i] = (keep < depth) ? keep : 0;
+        }
+
+        m_ring = std::move(newRing);
         m_depth = depth;
     }
+
     unsigned int depth() const
     {
         return m_depth;
@@ -78,24 +116,24 @@ public:
 
     void reset()
     {
-        m_value.fill(T(0));
-        m_data.each([](auto * p) {
-            p->reset();
-        });
-        m_collected.fill(0);
+        std::fill(m_ring.begin(), m_ring.end(), T(0));
+        std::fill(m_value.begin(), m_value.end(), T(0));
+        std::fill(m_collected.begin(), m_collected.end(), 0u);
+        std::fill(m_count.begin(), m_count.end(), 0u);
+        std::fill(m_head.begin(), m_head.end(), 0u);
     }
-
-protected:
-    void checkDepth(unsigned int i);
 };
+
+template<> bool Averaging<unsigned int>::isValidSample(const unsigned int &v);
+template<> bool Averaging<float>::isValidSample(const float &v);
+template<> bool Averaging<Complex>::isValidSample(const Complex &v);
 
 template<> void Averaging<unsigned int>::append(unsigned int i, const unsigned int &value);
 template<> void Averaging<float>::append(unsigned int i, const float &value);
 template<> void Averaging<Complex>::append(unsigned int i, const Complex &value);
 
-template <> unsigned int Averaging<unsigned int>::value(unsigned int i);
-template <> float Averaging<float>::value(unsigned int i);
-template <> Complex Averaging<Complex>::value(unsigned int i);
-
+template<> unsigned int Averaging<unsigned int>::value(unsigned int i) const;
+template<> float Averaging<float>::value(unsigned int i) const;
+template<> Complex Averaging<Complex>::value(unsigned int i) const;
 
 #endif // AVERAGING_H

@@ -18,76 +18,100 @@
 #include <cmath>
 #include "averaging.h"
 
-template <> void Averaging<Complex>::checkDepth(unsigned int i)
+template<> bool Averaging<Complex>::isValidSample(const Complex &)
 {
-    while (m_data.pat(i)->size() > m_depth) {
-        m_value[i] -= m_data.pat(i)->front();
-        m_data.pat(i)->pop();
-        m_collected[i]--;
-    }
-};
+    return true;
+}
+
+template<> bool Averaging<float>::isValidSample(const float &v)
+{
+    return std::isfinite(v);
+}
+
+template<> bool Averaging<unsigned int>::isValidSample(const unsigned int &)
+{
+    return true;
+}
+
 template<> void Averaging<Complex>::append(unsigned int i, const Complex &value)
 {
-    m_data.pat(i)->push(value);
-    m_value[i] += value;
-    m_collected[i]++;
-    checkDepth(i);
-};
-template <> Complex Averaging<Complex>::value(unsigned int i)
-{
-    if (m_collected[i] == 0)
-        return Complex(0);
-
-    return m_value[i] / (m_collected[i] * m_gain);
-};
-
-template <> void Averaging<float>::checkDepth(unsigned int i)
-{
-    while (m_data.pat(i)->size() > m_depth) {
-        float value = m_data.pat(i)->front();
-        if (std::isfinite(value)) {
-            m_value[i] -= value;
-            m_collected[i]--;
-        }
-        m_data.pat(i)->pop();
+    if (i >= m_size || m_depth == 0) {
+        return;
     }
-};
+    const std::size_t idx = static_cast<std::size_t>(i) * m_depth + m_head[i];
+    if (m_count[i] == m_depth) {
+        m_value[i] -= m_ring[idx];
+        --m_collected[i];
+    } else {
+        ++m_count[i];
+    }
+    m_ring[idx] = value;
+    m_value[i] += value;
+    ++m_collected[i];
+    m_head[i] = (m_head[i] + 1 < m_depth) ? (m_head[i] + 1) : 0;
+}
+
+template<> Complex Averaging<Complex>::value(unsigned int i) const
+{
+    if (i >= m_size || m_collected[i] == 0) {
+        return Complex(0);
+    }
+    return m_value[i] / (m_collected[i] * m_gain);
+}
+
 template<> void Averaging<float>::append(unsigned int i, const float &value)
 {
-    m_data.pat(i)->push(value);
+    if (i >= m_size || m_depth == 0) {
+        return;
+    }
+    const std::size_t idx = static_cast<std::size_t>(i) * m_depth + m_head[i];
+    if (m_count[i] == m_depth) {
+        const float oldest = m_ring[idx];
+        if (std::isfinite(oldest)) {
+            m_value[i] -= oldest;
+            --m_collected[i];
+        }
+    } else {
+        ++m_count[i];
+    }
+    m_ring[idx] = value;
     if (std::isfinite(value)) {
         m_value[i] += value;
-        m_collected[i]++;
+        ++m_collected[i];
     }
-    checkDepth(i);
-};
-template <> float Averaging<float>::value(unsigned int i)
+    m_head[i] = (m_head[i] + 1 < m_depth) ? (m_head[i] + 1) : 0;
+}
+
+template<> float Averaging<float>::value(unsigned int i) const
 {
-    if (m_collected[i] == 0)
+    if (i >= m_size || m_collected[i] == 0) {
         return 0.f;
-
-    return m_value[i] / (m_collected[i] * m_gain);
-};
-
-template <> void Averaging<unsigned int>::checkDepth(unsigned int i)
-{
-    while (m_data.pat(i)->size() > m_depth) {
-        m_value[i] -= m_data.pat(i)->front();
-        m_data.pat(i)->pop();
-        m_collected[i]--;
     }
-};
+    return m_value[i] / (m_collected[i] * m_gain);
+}
+
 template<> void Averaging<unsigned int>::append(unsigned int i, const unsigned int &value)
 {
-    m_data.pat(i)->push(value);
+    if (i >= m_size || m_depth == 0) {
+        return;
+    }
+    const std::size_t idx = static_cast<std::size_t>(i) * m_depth + m_head[i];
+    if (m_count[i] == m_depth) {
+        m_value[i] -= m_ring[idx];
+        --m_collected[i];
+    } else {
+        ++m_count[i];
+    }
+    m_ring[idx] = value;
     m_value[i] += value;
-    m_collected[i]++;
-    checkDepth(i);
-};
-template <> unsigned int Averaging<unsigned int>::value(unsigned int i)
-{
-    if (m_collected[i] == 0)
-        return 0;
+    ++m_collected[i];
+    m_head[i] = (m_head[i] + 1 < m_depth) ? (m_head[i] + 1) : 0;
+}
 
+template<> unsigned int Averaging<unsigned int>::value(unsigned int i) const
+{
+    if (i >= m_size || m_collected[i] == 0) {
+        return 0;
+    }
     return m_value[i] / m_collected[i];
-};
+}

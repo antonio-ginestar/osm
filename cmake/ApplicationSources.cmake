@@ -96,7 +96,6 @@ set(OSM_APPLICATION_SOURCES
 
     src/container/array.h
     src/container/circular.h
-    src/container/fifo.h
 
     src/filesystem/dialog.cpp
     src/filesystem/dialog.h
