@@ -1,0 +1,16 @@
+---
+Language: Cpp
+BasedOnStyle: LLVM
+AccessModifierOffset: -4
+AlignAfterOpenBracket: Align
+BreakBeforeBraces: Attach
+ColumnLimit: 120
+IndentCaseLabels: false
+IndentWidth: 4
+NamespaceIndentation: None
+PointerAlignment: Right
+ReferenceAlignment: Right
+SortIncludes: Never
+SpaceBeforeParens: ControlStatements
+UseTab: Never
+...

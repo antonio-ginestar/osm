@@ -90,6 +90,8 @@ pvs.log*
 /CMakeCache.txt
 /cmake_install.cmake
 /compile_commands.json
+/CMakeUserPresets.json
+.qmlls.ini
 
 # Local dependency installer output
 /aqtinstall.log
