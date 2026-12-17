@@ -165,9 +165,8 @@ void PhaseSeriesRenderer::renderSeries()
         m_program.setUniformValue(m_coherenceThresholdU, m_coherenceThreshold);
         m_program.setUniformValue(m_coherenceAlpha, m_coherence);
 
-        if (m_refreshBuffers) {
-            m_openGL33CoreFunctions->glGenBuffers(1, &m_vertexBufferId);
-            m_openGL33CoreFunctions->glGenVertexArrays(1, &m_vertexArrayId);
+        if (!ensureOpenGLBuffers()) {
+            return;
         }
 
         m_openGL33CoreFunctions->glBindVertexArray(m_vertexArrayId);

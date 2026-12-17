@@ -34,7 +34,7 @@ SeriesRenderer::SeriesRenderer() :
     m_width(0), m_height(0), m_weight(2),
     m_renderActive(false),
     m_refreshBuffers(true),
-    m_vertexBufferId(0), m_vertexArrayId(0),
+    m_vertexBufferId(0), m_vertexArrayId(0), m_indexBufferId(0),
     m_vertices(),
     m_active()
 {
@@ -140,6 +140,17 @@ void SeriesRenderer::addLineSegment(unsigned int &i, unsigned int &verticiesCoun
 {
     addLinePoint(i, verticiesCount, fromX, fromY, fromC);
     addLinePoint(i, verticiesCount, toX, toY, toC);
+}
+
+bool SeriesRenderer::ensureOpenGLBuffers(bool indexed)
+{
+    if (!m_buffers.ensureCreated(indexed)) {
+        return false;
+    }
+    m_vertexBufferId = m_buffers.vertexBufferId();
+    m_vertexArrayId = m_buffers.vertexArrayId();
+    m_indexBufferId = m_buffers.indexBufferId();
+    return true;
 }
 
 void SeriesRenderer::drawOpenGL2(unsigned int verticiesCount, GLenum mode)

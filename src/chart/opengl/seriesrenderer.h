@@ -25,6 +25,7 @@
 #include <QOpenGLFunctions_3_3_Core>
 
 #include "abstract/source.h"
+#include "seriesbuffers.h"
 
 #if defined(QT_NO_OPENGL) || defined(QT_OPENGL_ES_2)
 struct QOpenGLFunctions_3_3_Core {
@@ -73,6 +74,7 @@ protected:
                         const float &toX, const float &toY,
                         const float &fromC, const float &toC);
     void drawOpenGL2(unsigned int verticiesCount, GLenum mode = GL_LINES);
+    bool ensureOpenGLBuffers(bool indexed = false);
 
     Plot *plot() const;
 
@@ -88,7 +90,7 @@ protected:
     bool m_renderActive;
 
     bool m_refreshBuffers;
-    unsigned int m_vertexBufferId, m_vertexArrayId;
+    unsigned int m_vertexBufferId, m_vertexArrayId, m_indexBufferId;
     std::vector<GLfloat> m_vertices;
 
     static const unsigned int MAX_LINE_SPLIT = 40;
@@ -98,6 +100,7 @@ protected:
     constexpr static const unsigned int PPO_BUFFER_MUL = 13 * VERTEX_PER_SEGMENT * LINE_VERTEX_SIZE * MAX_LINE_SPLITF;
 
 private:
+    SeriesBuffers m_buffers;
     std::mutex m_active;
     std::function<void()> m_onDelete = nullptr;
 };

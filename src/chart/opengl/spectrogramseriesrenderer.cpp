@@ -28,7 +28,7 @@ using namespace Chart;
 SpectrogramSeriesRenderer::SpectrogramSeriesRenderer() : FrequencyBasedSeriesRenderer(),
     m_min(0), m_mid(0), m_max(0),
     m_pointsPerOctave(0), m_timer(),
-    m_indexBufferId(0), m_sourceSize(0)
+    m_sourceSize(0)
 {
 }
 
@@ -207,10 +207,8 @@ void SpectrogramSeriesRenderer::renderSeries()
     m_program.setUniformValue(m_matrixUniform, m_matrix);
 
     if (m_openGL33CoreFunctions) {
-        if (m_refreshBuffers) {
-            m_openGL33CoreFunctions->glGenBuffers(1, &m_vertexBufferId);
-            m_openGL33CoreFunctions->glGenVertexArrays(1, &m_vertexArrayId);
-            m_openGL33CoreFunctions->glGenBuffers(1, &m_indexBufferId);
+        if (!ensureOpenGLBuffers(true)) {
+            return;
         }
 
         m_openGL33CoreFunctions->glBindVertexArray(m_vertexArrayId);

@@ -50,7 +50,7 @@ private:
     unsigned int m_pointsPerOctave;
     QElapsedTimer m_timer;
 
-    unsigned int m_indexBufferId, m_sourceSize;
+    unsigned int m_sourceSize;
     std::vector<unsigned int> m_indices;
     bool m_active;
 };

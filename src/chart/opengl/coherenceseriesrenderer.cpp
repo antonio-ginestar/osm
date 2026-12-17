@@ -138,9 +138,8 @@ void CoherenceSeriesRenderer::renderSeries()
 
     setUniforms();
     if (m_openGL33CoreFunctions) {
-        if (m_refreshBuffers) {
-            m_openGL33CoreFunctions->glGenBuffers(1, &m_vertexBufferId);
-            m_openGL33CoreFunctions->glGenVertexArrays(1, &m_vertexArrayId);
+        if (!ensureOpenGLBuffers()) {
+            return;
         }
 
         m_openGL33CoreFunctions->glBindVertexArray(m_vertexArrayId);
