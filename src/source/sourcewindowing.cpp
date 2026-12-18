@@ -444,19 +444,16 @@ Shared::Source Windowing::source() const
 
 void Windowing::setSource(const Shared::Source &newSource)
 {
-    if (m_source == newSource) {
-        return;
-    }
-
+    Shared::Source oldSource;
     {
-        auto lockSource = m_source;
-        if (lockSource) {
-            //prevent change during update
-            lockSource->lock();
-        }
         std::lock_guard<std::mutex> guard(m_dataMutex);
-        if (m_source) {
-            disconnect(this, nullptr, m_source.get(), nullptr);
+        if (m_source == newSource) {
+            return;
+        }
+
+        oldSource = m_source;
+        if (oldSource) {
+            disconnect(oldSource.get(), nullptr, this, nullptr);
         }
 
         m_source = newSource;
@@ -474,9 +471,6 @@ void Windowing::setSource(const Shared::Source &newSource)
                 //TODO: QueuedConnection when it will work on its own thread
                 Qt::DirectConnection
             );
-        }
-        if (lockSource) {
-            lockSource->unlock();
         }
     } //guard
     emit sourceChanged();

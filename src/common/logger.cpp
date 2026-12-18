@@ -17,11 +17,15 @@
  */
 #include "logger.h"
 #include <iostream>
+#include <mutex>
 #include <QFile>
 #include <workingfolder.h>
 
 void logger::messageHandler(QtMsgType type, const QMessageLogContext &context, const QString &message)
 {
+    static std::mutex logMutex;
+    std::lock_guard<std::mutex> lock(logMutex);
+
     QString formatedMessage = qFormatLogMessage(type, context, message);
     static QString lastMessage = "";
     static QFile outFile(workingfolder::logFilePath());
@@ -34,7 +38,7 @@ void logger::messageHandler(QtMsgType type, const QMessageLogContext &context, c
         outFile.resize(0);
     }
 
-    QString preLog = context.file;
+    QString preLog = context.file ? QString::fromUtf8(context.file) : QString();
     preLog += "(" + QString::number(context.line) + "):";
 
     switch (type) {

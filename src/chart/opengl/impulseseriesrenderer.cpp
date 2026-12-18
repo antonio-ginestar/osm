@@ -65,8 +65,9 @@ void ImpulseSeriesRenderer::renderSeries()
         for (unsigned int i = 0; i < m_source->timeDomainSize(); ++i) {
             max = std::max(max, std::abs(m_source->impulseValue(i)));
         }
-    } else {
-        max = 1;
+    }
+    if (max <= 0.f) {
+        max = 1.f;
     }
 
     float dc =  (m_source->impulseValue(0) + m_source->impulseValue(m_source->timeDomainSize() - 1)) / 2;

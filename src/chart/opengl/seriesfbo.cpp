@@ -17,6 +17,8 @@
  */
 #include "seriesfbo.h"
 #include "seriesrenderer.h"
+#include <memory>
+#include <mutex>
 
 using namespace Chart;
 
@@ -26,9 +28,11 @@ SeriesFBO::SeriesFBO(Shared::Source source, RendererCreator rc, QQuickItem *pare
     m_source(source), m_highlighted(false)
 {
     setFlag(QQuickItem::ItemHasContents);
-    connect(source.get(), SIGNAL(colorChanged(QColor)), SLOT(update()));
-    connect(source.get(), SIGNAL(readyRead()),          SLOT(update()));
-    connect(source.get(), SIGNAL(activeChanged()),      SLOT(update()));
+    if (source) {
+        connect(source.get(), SIGNAL(colorChanged(QColor)), SLOT(update()));
+        connect(source.get(), SIGNAL(readyRead()),          SLOT(update()));
+        connect(source.get(), SIGNAL(activeChanged()),      SLOT(update()));
+    }
 }
 
 SeriesFBO::~SeriesFBO() {
@@ -43,11 +47,20 @@ const Shared::Source &SeriesFBO::source() const noexcept
 QQuickFramebufferObject::Renderer *SeriesFBO::createRenderer() const
 {
     SeriesRenderer *renderer = static_cast<SeriesRenderer *>(m_rendererCreator());
-    auto connection = connect(this, &SeriesFBO::preSourceDeleted, this, [renderer]() {
-        renderer->synchronize(nullptr);
+    auto guard = std::make_shared<std::mutex>();
+    auto alive = std::make_shared<bool>(true);
+    auto connection = connect(this, &SeriesFBO::preSourceDeleted, this, [renderer, guard, alive]() {
+        std::lock_guard<std::mutex> lock(*guard);
+        if (*alive) {
+            renderer->synchronize(nullptr);
+        }
     }, Qt::DirectConnection);
 
-    renderer->setOnDelete([ this, connection ]() {
+    renderer->setOnDelete([this, connection, guard, alive]() {
+        {
+            std::lock_guard<std::mutex> lock(*guard);
+            *alive = false;
+        }
         disconnect(connection);
     });
 

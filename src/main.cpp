@@ -64,8 +64,6 @@ int main(int argc, char *argv[])
         }
     }
 
-    qInstallMessageHandler(logger::messageHandler);
-
 #ifdef GRAPH_METAL
     if (qEnvironmentVariableIsEmpty("QT_QUICK_BACKEND")) {
         QQuickWindow::setGraphicsApi(Chart::SeriesNode::chooseRhi());
@@ -96,6 +94,7 @@ int main(int argc, char *argv[])
     QCoreApplication::setApplicationVersion(APP_GIT_VERSION);
     QCoreApplication::setOrganizationName("opensoundmeter");
     QCoreApplication::setOrganizationDomain("opensoundmeter.com");
+    qInstallMessageHandler(logger::messageHandler);
 
     Settings settings;
     Appearance appearence(&settings);

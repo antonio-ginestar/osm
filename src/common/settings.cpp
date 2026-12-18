@@ -18,10 +18,12 @@
 #include "settings.h"
 #include "workingfolder.h"
 
+std::mutex Settings::s_mutex;
 QSettings *Settings::m_settings = nullptr;
 
 Settings::Settings(const QString &group, QObject *parent) : QObject(parent), m_group(group)
 {
+    std::lock_guard<std::mutex> lock(s_mutex);
     if (!m_settings) {
         Settings::m_settings = new QSettings(
             workingfolder::settingsFilePath(),
@@ -56,5 +58,6 @@ Settings *Settings::getSubGroup(const QString &groupName)
 
 void Settings::flush()
 {
+    std::lock_guard<std::mutex> lock(s_mutex);
     m_settings->sync();
 }

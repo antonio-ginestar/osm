@@ -45,7 +45,7 @@ AutoSaver::~AutoSaver()
 
 QUrl AutoSaver::fileName() const
 {
-    return "file:/" + workingfolder::autosaveFilePath();
+    return QUrl::fromLocalFile(workingfolder::autosaveFilePath());
 }
 
 void AutoSaver::load()

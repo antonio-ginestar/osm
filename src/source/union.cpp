@@ -121,13 +121,14 @@ void Union::init() noexcept
 
 void Union::resize()
 {
-    auto primary = m_sources.first();
+    auto primary = m_sources.isEmpty() ? Shared::Source{nullptr} : m_sources.first();
     setFrequencyDomainSize(static_cast<unsigned int>(primary ? primary->frequencyDomainSize() : 1));
     setTimeDomainSize(     static_cast<unsigned int>(primary ? primary->timeDomainSize()      : 1));
 }
 Shared::Source Union::getSource(int index) const noexcept
 {
-    if (index < m_sources.count()) {
+    std::lock_guard<std::mutex> guard(m_dataMutex);
+    if (index >= 0 && index < m_sources.count()) {
         return m_sources.at(index);
     }
     return {nullptr};
@@ -154,18 +155,29 @@ bool Union::setSource(int index, const Shared::Source &s) noexcept
         }
     }
 
-    if (index < m_sources.count()) {
-        if (m_sources[index]) {
-            disconnect(m_sources[index].get(), &Abstract::Source::readyRead, this, &Union::update);
-        }
-        m_sources.replace(index, s);
-        if (index == 0)
-            init();
+    Shared::Source oldSource;
+    bool changed = false;
+    {
+        std::lock_guard<std::mutex> guard(m_dataMutex);
+        if (index >= 0 && index < m_sources.count()) {
+            oldSource = m_sources[index];
+            if (oldSource) {
+                disconnect(oldSource.get(), &Abstract::Source::readyRead, this, &Union::update);
+                disconnect(oldSource.get(), &Abstract::Source::beforeDestroy, this, &Union::sourceDestroyed);
+            }
+            m_sources.replace(index, s);
+            if (index == 0) {
+                resize();
+            }
 
-        if (s) {
-            connect(s.get(), &::Abstract::Source::readyRead, this, &Union::update);
-            connect(s.get(), &::Abstract::Source::beforeDestroy, this, &Union::sourceDestroyed, Qt::DirectConnection);
+            if (s) {
+                connect(s.get(), &::Abstract::Source::readyRead, this, &Union::update);
+                connect(s.get(), &::Abstract::Source::beforeDestroy, this, &Union::sourceDestroyed, Qt::DirectConnection);
+            }
+            changed = true;
         }
+    }
+    if (changed) {
         update();
         emit modelChanged();
     }
@@ -189,7 +201,7 @@ void Union::calc() noexcept
     {
         std::lock_guard<std::mutex> callGuard(s_calcmutex);
         std::lock_guard<std::mutex> guard(m_dataMutex);
-        auto primary = m_sources.first();
+        auto primary = m_sources.isEmpty() ? Shared::Source{nullptr} : m_sources.first();
         unsigned int count = 0;
 
         if (!primary) {

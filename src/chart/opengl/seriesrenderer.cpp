@@ -190,7 +190,7 @@ void SeriesRenderer::render()
     Profiler p("SeriesRender");
 #endif
     std::lock_guard<std::mutex> guard(m_active);
-    if (!m_item) {
+    if (!m_item || !m_source) {
         return;
     }
 

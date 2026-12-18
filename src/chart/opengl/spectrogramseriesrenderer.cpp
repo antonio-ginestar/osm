@@ -52,6 +52,9 @@ void SpectrogramSeriesRenderer::init()
 void SpectrogramSeriesRenderer::synchronize(QQuickFramebufferObject *item)
 {
     XYSeriesRenderer::synchronize(item);
+    if (!m_source) {
+        return;
+    }
     if (auto *plot = dynamic_cast<SpectrogramPlot *>(m_item ? m_item->parent() : nullptr)) {
         if (
             m_pointsPerOctave != plot->pointsPerOctave() ||
@@ -152,6 +155,15 @@ void SpectrogramSeriesRenderer::renderSeries()
         }
     }
 
+    if (history.size() < 2) {
+        return;
+    }
+
+    auto rowSize = history[0].data.size();
+    if (rowSize == 0) {
+        return;
+    }
+
     unsigned int maxBufferSize = 51 * (m_pointsPerOctave * 12 + 4) * 6,
                  verticiesCount = 0, maxIndicesCount = 0, indicesCount = 0;
     if (m_vertices.size() != maxBufferSize) {
@@ -159,8 +171,7 @@ void SpectrogramSeriesRenderer::renderSeries()
         m_refreshBuffers = true;
     }
 
-    auto rowSize = history[0].data.size();
-    maxIndicesCount = 51 * (2 * rowSize + 2);
+    maxIndicesCount = static_cast<unsigned int>(51 * (2 * rowSize + 2));
     if (m_indices.size() != maxIndicesCount) {
         m_indices.resize(maxIndicesCount);
         m_refreshBuffers = true;
@@ -182,8 +193,9 @@ void SpectrogramSeriesRenderer::renderSeries()
         verticiesCount ++;
     };
 
+    std::vector<unsigned int> validRowOffsets;
+    validRowOffsets.reserve(history.size());
     for (auto row = history.crbegin(); row != history.crend(); ++row) {
-
         const historyRowData *rowData = &(row->data);
         tStep = row->time / 1000.f;
 
@@ -191,16 +203,36 @@ void SpectrogramSeriesRenderer::renderSeries()
             t += tStep;
             continue;
         }
-        unsigned int i = 0;
-        m_indices[indicesCount++] = index + i;
-        for (; i < rowData->size(); ++i) {
-            addPoint(rowData->at(i), t);
-            m_indices[indicesCount++] = index + i;
-            m_indices[indicesCount++] = index + i + rowSize;
+        if ((index + rowSize) * 6 > maxBufferSize) {
+            break;
         }
-        m_indices[indicesCount++] = index + (i - 1) + rowSize;
+        validRowOffsets.push_back(index);
+        for (unsigned int i = 0; i < rowSize; ++i) {
+            addPoint(rowData->at(i), t);
+        }
         t += tStep;
-        index += rowSize;
+        index += static_cast<unsigned int>(rowSize);
+    }
+
+    if (validRowOffsets.size() < 2) {
+        return;
+    }
+
+    for (size_t r = 0; r + 1 < validRowOffsets.size(); ++r) {
+        const unsigned int cur = validRowOffsets[r];
+        const unsigned int next = validRowOffsets[r + 1];
+        if (indicesCount + 2 * rowSize + 2 > maxIndicesCount) {
+            break;
+        }
+        m_indices[indicesCount++] = cur;
+        for (unsigned int i = 0; i < rowSize; ++i) {
+            m_indices[indicesCount++] = cur + i;
+            m_indices[indicesCount++] = next + i;
+        }
+        m_indices[indicesCount++] = next + static_cast<unsigned int>(rowSize - 1);
+    }
+    if (indicesCount == 0) {
+        return;
     }
     indicesCount--;
 
@@ -216,7 +248,7 @@ void SpectrogramSeriesRenderer::renderSeries()
         m_openGL33CoreFunctions->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_indexBufferId);
 
         if (m_refreshBuffers) {
-            m_openGL33CoreFunctions->glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(GLfloat) * maxIndicesCount, nullptr,
+            m_openGL33CoreFunctions->glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(GLuint) * maxIndicesCount, nullptr,
                                                   GL_DYNAMIC_DRAW);
             m_openGL33CoreFunctions->glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat) * maxBufferSize, nullptr, GL_DYNAMIC_DRAW);
             m_openGL33CoreFunctions->glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 6 * sizeof(GLfloat),
@@ -224,7 +256,7 @@ void SpectrogramSeriesRenderer::renderSeries()
             m_openGL33CoreFunctions->glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 6 * sizeof(GLfloat),
                                                            reinterpret_cast<const void *>(2 * sizeof(GLfloat)));
         }
-        m_openGL33CoreFunctions->glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, sizeof(GLfloat) * maxIndicesCount,
+        m_openGL33CoreFunctions->glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, sizeof(GLuint) * indicesCount,
                                                  m_indices.data());
         m_openGL33CoreFunctions->glBufferSubData(GL_ARRAY_BUFFER, 0, 6 * sizeof(GLfloat) * verticiesCount, m_vertices.data());
 

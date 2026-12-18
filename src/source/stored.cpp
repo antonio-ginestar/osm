@@ -288,16 +288,26 @@ bool Stored::saveCSV(const QUrl &fileName) const noexcept
 
 bool Stored::saveWAV(const QUrl &fileName) const noexcept
 {
+    const unsigned int count = timeDomainSize();
+    if (count < 2) {
+        return false;
+    }
+
     WavFile file;
     QByteArray data;
-    data.resize(timeDomainSize() * 4);
+    data.resize(count * 4);
     auto dst = data.data();
-    for (unsigned int i = 0; i < timeDomainSize(); ++i, dst += 4) {
+    for (unsigned int i = 0; i < count; ++i, dst += 4) {
         qToLittleEndian(m_impulseData[i].value.real, dst);
     }
 
-    int sampleRate = std::round(10 / std::abs(m_impulseData[1].time - m_impulseData[2].time)) * 100;
-    return file.save(fileName.toLocalFile(), sampleRate, data);
+    const float dt = std::abs(m_impulseData[1].time - m_impulseData[0].time);
+    const int sr = dt > 0.f ? static_cast<int>(std::round(10.f / dt)) * 100
+                            : static_cast<int>(sampleRate());
+    if (sr <= 0) {
+        return false;
+    }
+    return file.save(fileName.toLocalFile(), sr, data);
 }
 
 float Stored::module(unsigned int i) const noexcept {

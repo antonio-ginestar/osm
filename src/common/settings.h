@@ -20,6 +20,7 @@
 
 #include <QSettings>
 #include <QCoreApplication>
+#include <mutex>
 
 class Settings : public QObject
 {
@@ -43,8 +44,8 @@ public:
         void (C::* signal)(T),
         const QVariant &defaultValue = QVariant())
     {
-        connect(sender, signal, [t = this, key = key](const T & newvalue) {
-            t->setValue(key, newvalue);
+        connect(sender, signal, this, [this, key](const T &newvalue) {
+            setValue(key, newvalue);
         });
         return value(key, defaultValue);
     }
@@ -54,10 +55,11 @@ public:
 protected:
     class group_guard
     {
+        std::unique_lock<std::mutex> m_lock;
         QString m_guarded;
 
     public:
-        explicit group_guard(const QString &name): m_guarded(name)
+        explicit group_guard(const QString &name) : m_lock(s_mutex), m_guarded(name)
         {
             if (!m_guarded.isEmpty())
                 m_settings->beginGroup(m_guarded);
@@ -70,6 +72,7 @@ protected:
     };
 
 private:
+    static std::mutex s_mutex;
     static QSettings *m_settings;
     QString m_group;
 };

@@ -165,6 +165,9 @@ void Equalizer::doUpdate()
         auto primary = m_filterList->get_ref(0);
         setFrequencyDomainSize(static_cast<unsigned int>(primary ? primary->frequencyDomainSize() : 1));
         setTimeDomainSize(     static_cast<unsigned int>(primary ? primary->timeDomainSize()      : 1));
+        if (!primary) {
+            return;
+        }
 
         for (auto &s : *m_filterList) {
             if (s) {
@@ -183,7 +186,7 @@ void Equalizer::doUpdate()
         calc(primary);
 
         for (auto &s : sources) {
-            if (s) s->unlock();
+            if (s && s.get() != this) s->unlock();
         }
 
     }
@@ -192,6 +195,9 @@ void Equalizer::doUpdate()
 
 void Equalizer::calc(const Shared::Source &primary) noexcept
 {
+    if (!primary) {
+        return;
+    }
 
     for (unsigned int i = 0; i < primary->frequencyDomainSize(); i++) {
         float magnitude = 1, module = 1, coherence = 1 ;
@@ -199,7 +205,7 @@ void Equalizer::calc(const Shared::Source &primary) noexcept
 
         for (auto it = m_filterList->begin(); it != m_filterList->end(); ++it) {
 
-            if ( (*it)->active()) {
+            if (*it && (*it)->active()) {
                 magnitude *= (*it)->magnitudeRaw(i);
                 module    *= (*it)->magnitudeRaw(i);
                 coherence  = std::min(coherence, (*it)->coherence(i));

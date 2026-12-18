@@ -75,11 +75,13 @@ QString RecentFilesModel::projectFolder() const
 
 void RecentFilesModel::storeProjectFolder(QUrl url)
 {
-    QFileInfo file(url.toString());
+    QFileInfo file(url.isLocalFile() ? url.toLocalFile() : url.toString());
     m_projectFolder = file.dir().path();
     emit projectFolderChanged();
 
-    m_settings->setValue("projectFolder", m_projectFolder);
+    if (m_settings) {
+        m_settings->setValue("projectFolder", m_projectFolder);
+    }
 }
 
 Settings *RecentFilesModel::settings() const
