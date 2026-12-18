@@ -197,8 +197,13 @@ bool checkStatus(HRESULT result, QString message = "", std::list<HRESULT> goodSt
         }                                 \
     } while (false)
 
-WasapiPlugin::WasapiPlugin()
+WasapiPlugin::WasapiPlugin(IMMDeviceEnumerator *enumerator)
+    : m_enumerator(enumerator)
 {
+    if (m_enumerator) {
+        m_enumerator->AddRef();
+        return;
+    }
     checkStatus(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr,
                                  CLSCTX_ALL, __uuidof(IMMDeviceEnumerator),
                                  reinterpret_cast<LPVOID *>(&m_enumerator)),

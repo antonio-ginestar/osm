@@ -55,6 +55,13 @@ set_tests_properties(about_layout_test PROPERTIES
 )
 
 if(WIN32)
+    qt_add_executable(wasapi_lifecycle_test
+        wasapi_lifecycle_test.cpp
+    )
+    target_link_libraries(wasapi_lifecycle_test PRIVATE osm_core Qt6::Test)
+    add_test(NAME wasapi_lifecycle_test COMMAND wasapi_lifecycle_test)
+    set_tests_properties(wasapi_lifecycle_test PROPERTIES TIMEOUT 20)
+
     # Run explicitly on a desktop with audio devices; keep CTest hardware-free.
     qt_add_executable(wasapi_shutdown_test
         wasapi_shutdown_test.cpp

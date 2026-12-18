@@ -28,7 +28,7 @@ class WasapiPlugin : public audio::Plugin
     Q_OBJECT
 
 public:
-    WasapiPlugin();
+    explicit WasapiPlugin(IMMDeviceEnumerator *enumerator = nullptr);
     ~WasapiPlugin();
 
     QString name() const override;
