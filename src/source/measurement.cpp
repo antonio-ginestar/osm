@@ -98,10 +98,12 @@ Measurement::Measurement(QObject *parent) : Abstract::Source(parent), Meta::Meas
     connect(&m_timerThread, SIGNAL(started()), &m_timer, SLOT(start()), Qt::DirectConnection);
     connect(&m_timerThread, SIGNAL(finished()), &m_timer, SLOT(stop()), Qt::DirectConnection);
     connect(this, &Measurement::audioFormatChanged, this, &Measurement::onSampleRateChanged);
-    connect(GeneratorThread::getInstance(), &GeneratorThread::samplesOut, this, &Measurement::newSamplesFromGenerator,
-            Qt::DirectConnection);
-    connect(GeneratorThread::getInstance(), &GeneratorThread::enabledChanged, this, &Measurement::resetLoopBuffer,
-            Qt::DirectConnection);
+    if (auto *generatorThread = GeneratorThread::getInstance()) {
+        connect(generatorThread, &GeneratorThread::samplesOut, this, &Measurement::newSamplesFromGenerator,
+                Qt::DirectConnection);
+        connect(generatorThread, &GeneratorThread::enabledChanged, this, &Measurement::resetLoopBuffer,
+                Qt::DirectConnection);
+    }
 
     auto refreshDelays = [this]() {
         m_resetDelay.store(true, std::memory_order_release);

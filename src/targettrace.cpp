@@ -53,12 +53,19 @@ TargetTrace::TargetTrace(Settings *settings, QObject *parent) : QObject(parent),
     m_instance = this;
 }
 
-TargetTrace *TargetTrace::m_instance = nullptr;
+TargetTrace::~TargetTrace()
+{
+    if (m_instance == this) {
+        m_instance = nullptr;
+    }
+}
+
+QPointer<TargetTrace> TargetTrace::m_instance = nullptr;
 
 TargetTrace *TargetTrace::getInstance()
 {
     if (!m_instance) {
-        m_instance = new TargetTrace();
+        m_instance = new TargetTrace(nullptr, QCoreApplication::instance());
     }
 
     return m_instance;

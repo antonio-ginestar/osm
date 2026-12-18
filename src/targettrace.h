@@ -20,6 +20,7 @@
 
 #include <mutex>
 #include <QObject>
+#include <QPointer>
 #include <QColor>
 #include <QPointF>
 #include "common/settings.h"
@@ -38,6 +39,7 @@ class TargetTrace : public QObject
 
 public:
     explicit TargetTrace(Settings *settings = nullptr, QObject *parent = nullptr);
+    ~TargetTrace() override;
     static TargetTrace *getInstance();
 
     bool active() const;
@@ -96,7 +98,7 @@ private:
     unsigned m_preset;
 
     Settings *m_settings = nullptr;
-    static TargetTrace *m_instance;
+    static QPointer<TargetTrace> m_instance;
 
 };
 

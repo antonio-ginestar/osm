@@ -16,6 +16,7 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <QCoreApplication>
 #include <QQmlEngine>
 #include <QSGSimpleRectNode>
 #include "chart/plot.h"
@@ -23,7 +24,7 @@
 
 using namespace Chart;
 
-CursorHelper *Plot::s_cursorHelper = new CursorHelper();
+QPointer<CursorHelper> Plot::s_cursorHelper = nullptr;
 
 Plot::Plot(Settings *settings, QQuickItem *parent) :
     QQuickItem(parent), m_seriesesItem(this, this), m_settings(settings), m_palette(this), m_rendererError(),
@@ -71,6 +72,10 @@ void Plot::parentHeightChanged()
 
 CursorHelper *Plot::cursorHelper() const noexcept
 {
+    if (!s_cursorHelper) {
+        s_cursorHelper = new CursorHelper(QCoreApplication::instance());
+        QQmlEngine::setObjectOwnership(s_cursorHelper, QQmlEngine::CppOwnership);
+    }
     return s_cursorHelper;
 }
 

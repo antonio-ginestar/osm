@@ -20,6 +20,7 @@
 
 #include <QSettings>
 #include <QCoreApplication>
+#include <memory>
 #include <mutex>
 
 class Settings : public QObject
@@ -28,10 +29,6 @@ class Settings : public QObject
 
 public:
     explicit Settings(const QString &group = "", QObject *parent = nullptr);
-    QSettings *parent()
-    {
-        return dynamic_cast<QSettings *>(QObject::parent());
-    }
     Q_INVOKABLE void setValue(const QString &key, const QVariant &value);
     Q_INVOKABLE QVariant value(const QString &key, const QVariant &defaultValue = QVariant());
     Q_INVOKABLE Settings *getGroup(const QString &groupName);
@@ -74,7 +71,7 @@ protected:
 
 private:
     static std::mutex s_mutex;
-    static QSettings *m_settings;
+    static std::unique_ptr<QSettings> m_settings;
     QString m_group;
 };
 

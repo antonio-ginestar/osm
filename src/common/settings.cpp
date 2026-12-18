@@ -19,13 +19,13 @@
 #include "workingfolder.h"
 
 std::mutex Settings::s_mutex;
-QSettings *Settings::m_settings = nullptr;
+std::unique_ptr<QSettings> Settings::m_settings;
 
 Settings::Settings(const QString &group, QObject *parent) : QObject(parent), m_group(group)
 {
     std::lock_guard<std::mutex> lock(s_mutex);
     if (!m_settings) {
-        Settings::m_settings = new QSettings(
+        Settings::m_settings = std::make_unique<QSettings>(
             workingfolder::settingsFilePath(),
             QSettings::IniFormat
         );

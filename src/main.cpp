@@ -101,7 +101,7 @@ int main(int argc, char *argv[])
     auto generator = std::make_shared<Generator>(settings.getGroup("generator"));
     Shared::SourceList sourceList = std::make_shared<SourceList>();
     AutoSaver autoSaver(settings.getGroup("autosaver"), sourceList);
-    auto t = new TargetTrace(settings.getGroup("targettrace"));
+    TargetTrace targetTrace(settings.getGroup("targettrace"));
     auto notifier = Notifier::getInstance();
 
     auto client = remote::Client(settings.getGroup("apiClient"));
@@ -134,7 +134,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("applicationAppearance", &appearence);
     engine.rootContext()->setContextProperty("sourceList", sourceList.get());
     engine.rootContext()->setContextProperty("generatorModel", generator.get());
-    engine.rootContext()->setContextProperty("targetTraceModel", t);
+    engine.rootContext()->setContextProperty("targetTraceModel", &targetTrace);
     engine.rootContext()->setContextProperty("notifier", notifier);
 
     engine.rootContext()->setContextProperty("autoSaver", &autoSaver);

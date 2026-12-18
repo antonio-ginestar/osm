@@ -56,6 +56,9 @@ GeneratorThread::GeneratorThread(QObject *parent) :
 
 GeneratorThread::~GeneratorThread()
 {
+    if (s_instance == this) {
+        s_instance = nullptr;
+    }
     if (m_audioStream) {
         m_audioStream->close();
         m_audioStream = nullptr;

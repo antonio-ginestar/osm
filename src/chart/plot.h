@@ -18,6 +18,7 @@
 #ifndef PLOT_H
 #define PLOT_H
 
+#include <QPointer>
 #include <QtQuick/QQuickItem>
 #include "axis.h"
 #include "abstract/source.h"
@@ -106,9 +107,8 @@ protected:
     QList<QUuid> m_selected;
     QString m_rendererError;
 
-    static CursorHelper *s_cursorHelper;
-
 private:
+    static QPointer<CursorHelper> s_cursorHelper;
     bool m_selectAppended;
 };
 }

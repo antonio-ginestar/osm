@@ -17,16 +17,12 @@
  */
 #include "notifier.h"
 
-Notifier *Notifier::m_instance = nullptr;
-
 Notifier::Notifier() : QObject(nullptr)
 {
 }
 
 Notifier *Notifier::getInstance()
 {
-    if (!m_instance) {
-        m_instance = new Notifier;
-    }
-    return m_instance;
+    static Notifier instance;
+    return &instance;
 }

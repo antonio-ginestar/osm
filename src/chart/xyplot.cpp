@@ -49,22 +49,22 @@ XYPlot::XYPlot(Settings *settings, QQuickItem *parent) :
     connect(&m_x, &Axis::widthChanged, this, &XYPlot::sizeChanged);
     connect(&m_y, &Axis::heightChanged, this, &XYPlot::sizeChanged);
 
-    connect(s_cursorHelper, &CursorHelper::valueUpdated, this, [this]() {
-        m_x.setHelperValue(s_cursorHelper->value(xLabel(), "x"));
-        m_y.setHelperValue(s_cursorHelper->value(yLabel(), "y"));
+    connect(cursorHelper(), &CursorHelper::valueUpdated, this, [this]() {
+        m_x.setHelperValue(cursorHelper()->value(xLabel(), "x"));
+        m_y.setHelperValue(cursorHelper()->value(yLabel(), "y"));
     });
 }
 
 void XYPlot::setHelper(qreal x, qreal y) noexcept
 {
-    s_cursorHelper->setValue(xLabel(), "x", x2v(x));
-    s_cursorHelper->setValue(yLabel(), "y", y2v(y));
+    cursorHelper()->setValue(xLabel(), "x", x2v(x));
+    cursorHelper()->setValue(yLabel(), "y", y2v(y));
 }
 
 void XYPlot::unsetHelper() noexcept
 {
-    s_cursorHelper->unsetValue(xLabel(), "x");
-    s_cursorHelper->unsetValue(yLabel(), "y");
+    cursorHelper()->unsetValue(xLabel(), "x");
+    cursorHelper()->unsetValue(yLabel(), "y");
 }
 
 qreal XYPlot::x2v(qreal mouseX) const noexcept

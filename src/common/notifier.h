@@ -30,9 +30,6 @@ public:
 
 signals:
     void newMessage(QString title, QString text);
-
-private:
-    static Notifier *m_instance;
 };
 
 #endif // NOTIFIER_H
