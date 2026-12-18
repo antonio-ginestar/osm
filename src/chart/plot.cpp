@@ -34,7 +34,7 @@ Plot::Plot(Settings *settings, QQuickItem *parent) :
     setFlag(QQuickItem::ItemHasContents, true);
     connect(parent, &QQuickItem::widthChanged, this, &Plot::parentWidthChanged);
     connect(parent, &QQuickItem::heightChanged, this, &Plot::parentHeightChanged);
-    connect(&m_palette, SIGNAL(changed()), this, SLOT(update()));
+    connect(&m_palette, &Palette::changed, this, &Plot::update);
 
     setWidth(parent->width());
     setHeight(parent->height());

@@ -16,13 +16,16 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "sinnoise.h"
+#include "generatorthread.h"
 
 SinNoise::SinNoise(QObject *parent) : OutputDevice(parent),
     m_frequency(1000.f),
     m_phase(0.0)
 {
     m_name = "Sin";
-    connect(parent, SIGNAL(frequencyChanged(int)), this, SLOT(setFrequency(int)));
+    if (auto *generator = qobject_cast<GeneratorThread *>(parent)) {
+        connect(generator, &GeneratorThread::frequencyChanged, this, &SinNoise::setFrequency);
+    }
 }
 
 Sample SinNoise::sample()

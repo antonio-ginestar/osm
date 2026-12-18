@@ -1,90 +1,117 @@
-set(OSM_QML_FILES
-    qml/main.qml
-    qml/About.qml
-    qml/Calculator.qml
-    qml/Chart.qml
-    qml/Charts.qml
-    qml/EQPoints.qml
-    qml/Generator.qml
-    qml/GeneratorProperties.qml
-    qml/Message.qml
-    qml/Meter.qml
-    qml/ModalDialog.qml
-    qml/MulticolorCheckBox.qml
-    qml/PropertiesOpener.qml
-    qml/PropertiesBar.qml
-    qml/RemoteProperties.qml
-    qml/Shortcuts.qml
-    qml/SideBar.qml
-    qml/SourceLayout.qml
-    qml/TargetTrace.qml
-    qml/TargetTraceProperties.qml
-    qml/Updater.qml
-    qml/Plot/CoherenceProperties.qml
-    qml/Plot/CrestFactorProperties.qml
-    qml/Plot/GroupDelayProperties.qml
-    qml/Plot/ImpulseProperties.qml
-    qml/Plot/LevelProperties.qml
-    qml/Plot/MagnitudeProperties.qml
-    qml/Plot/NyquistProperties.qml
-    qml/Plot/PhaseDelayProperties.qml
-    qml/Plot/PhaseProperties.qml
-    qml/Plot/RTAProperties.qml
-    qml/Plot/SpectrogramProperties.qml
-    qml/Plot/StepProperties.qml
-    qml/SPL/Grid.qml
-    qml/SPL/Meter.qml
-    qml/SPL/MeterProperties.qml
-    qml/elements/ColorPicker.qml
-    qml/elements/ColoredMenuItem.qml
-    qml/elements/CoherenceControls.qml
-    qml/elements/DropDown.qml
-    qml/elements/FloatAxisSpinBoxes.qml
-    qml/elements/FloatSpinBox.qml
-    qml/elements/GeneratorChannelSelect.qml
-    qml/elements/HzAxisSpinBoxes.qml
-    qml/elements/NameField.qml
-    qml/elements/PlotSaveImageButton.qml
-    qml/elements/PpoCombo.qml
-    qml/elements/Select.qml
-    qml/elements/SelectableSpinBox.qml
-    qml/elements/SourceColorName.qml
-    qml/elements/TitledCombo.qml
-    qml/menu/Side.qml
-    qml/menu/Top.qml
-    qml/source/Equalizer.qml
-    qml/source/EqualizerProperties.qml
-    qml/source/Filter.qml
-    qml/source/FilterProperties.qml
-    qml/source/Group.qml
-    qml/source/GroupProperties.qml
-    qml/source/Measurement.qml
-    qml/source/MeasurementProperties.qml
-    qml/source/RemoteItem.qml
-    qml/source/RemoteItemProperties.qml
-    qml/source/Source.qml
-    qml/source/StandardLine.qml
-    qml/source/StandardLineProperties.qml
-    qml/source/Stored.qml
-    qml/source/StoredProperties.qml
-    qml/source/Union.qml
-    qml/source/UnionProperties.qml
-    qml/source/Windowing.qml
-    qml/source/WindowingProperties.qml
+# Define OpenSoundMeter in qml/ so qmlimportscanner only scans qml/ instead of the repo root.
+qt_add_executable(OpenSoundMeter
+    "${PROJECT_SOURCE_DIR}/src/main.cpp"
+    "${PROJECT_SOURCE_DIR}/src/qmltypes.h"
 )
 
-foreach(qml_file IN LISTS OSM_QML_FILES)
-    string(REGEX REPLACE "^qml/" "" qml_resource_alias "${qml_file}")
-    set_source_files_properties("${qml_file}" PROPERTIES
-        QT_RESOURCE_ALIAS "${qml_resource_alias}"
-    )
-endforeach()
+set_target_properties(OpenSoundMeter PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
 
-set_source_files_properties(qml/Meter.qml PROPERTIES
+target_sources(OpenSoundMeter PRIVATE
+    "${PROJECT_SOURCE_DIR}/audio/noises.qrc"
+    "${PROJECT_SOURCE_DIR}/fonts/fonts.qrc"
+    "${PROJECT_SOURCE_DIR}/images.qrc"
+    "${PROJECT_SOURCE_DIR}/shaders/shaders.qrc"
+)
+
+target_link_libraries(OpenSoundMeter PRIVATE
+    osm_core
+    Qt6::Gui
+    Qt6::Network
+    Qt6::OpenGL
+    Qt6::Qml
+    Qt6::Quick
+    Qt6::QuickControls2
+    Qt6::QuickDialogs2
+    Qt6::Widgets
+)
+
+get_target_property(osm_metal_library osm_core OSM_METAL_LIBRARY)
+if(osm_metal_library)
+    set_property(TARGET OpenSoundMeter PROPERTY OSM_METAL_LIBRARY "${osm_metal_library}")
+endif()
+
+set(OSM_QML_FILES
+    main.qml
+    About.qml
+    Calculator.qml
+    Chart.qml
+    Charts.qml
+    EQPoints.qml
+    Generator.qml
+    GeneratorProperties.qml
+    Message.qml
+    Meter.qml
+    ModalDialog.qml
+    MulticolorCheckBox.qml
+    PropertiesOpener.qml
+    PropertiesBar.qml
+    RemoteProperties.qml
+    Shortcuts.qml
+    SideBar.qml
+    SourceLayout.qml
+    TargetTrace.qml
+    TargetTraceProperties.qml
+    Updater.qml
+    Plot/CoherenceProperties.qml
+    Plot/CrestFactorProperties.qml
+    Plot/GroupDelayProperties.qml
+    Plot/ImpulseProperties.qml
+    Plot/LevelProperties.qml
+    Plot/MagnitudeProperties.qml
+    Plot/NyquistProperties.qml
+    Plot/PhaseDelayProperties.qml
+    Plot/PhaseProperties.qml
+    Plot/RTAProperties.qml
+    Plot/SpectrogramProperties.qml
+    Plot/StepProperties.qml
+    SPL/Grid.qml
+    SPL/Meter.qml
+    SPL/MeterProperties.qml
+    elements/ColorPicker.qml
+    elements/ColoredMenuItem.qml
+    elements/CoherenceControls.qml
+    elements/DropDown.qml
+    elements/FloatAxisSpinBoxes.qml
+    elements/FloatSpinBox.qml
+    elements/GeneratorChannelSelect.qml
+    elements/HzAxisSpinBoxes.qml
+    elements/NameField.qml
+    elements/PlotSaveImageButton.qml
+    elements/PpoCombo.qml
+    elements/Select.qml
+    elements/SelectableSpinBox.qml
+    elements/SourceColorName.qml
+    elements/TitledCombo.qml
+    menu/Side.qml
+    menu/Top.qml
+    source/Equalizer.qml
+    source/EqualizerProperties.qml
+    source/Filter.qml
+    source/FilterProperties.qml
+    source/Group.qml
+    source/GroupProperties.qml
+    source/Measurement.qml
+    source/MeasurementProperties.qml
+    source/RemoteItem.qml
+    source/RemoteItemProperties.qml
+    source/Source.qml
+    source/StandardLine.qml
+    source/StandardLineProperties.qml
+    source/Stored.qml
+    source/StoredProperties.qml
+    source/Union.qml
+    source/UnionProperties.qml
+    source/Windowing.qml
+    source/WindowingProperties.qml
+)
+
+set_source_files_properties(Meter.qml PROPERTIES
     QT_QML_SOURCE_TYPENAME LevelMeter
 )
 
-set_source_files_properties(qml/source/Windowing.qml PROPERTIES
+set_source_files_properties(source/Windowing.qml PROPERTIES
     QT_QML_SOURCE_TYPENAME WindowingDelegate
 )
 
@@ -96,3 +123,6 @@ qt_add_qml_module(OpenSoundMeter
     QML_FILES
         ${OSM_QML_FILES}
 )
+
+include("${PROJECT_SOURCE_DIR}/cmake/Deployment.cmake")
+osm_configure_deployment(OpenSoundMeter)

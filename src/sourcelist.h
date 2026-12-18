@@ -42,7 +42,6 @@ class SourceList : public QObject
     Q_PROPERTY(int selectedIndex READ selectedIndex WRITE setSelected NOTIFY selectedChanged)//TODO: toUUID
     Q_PROPERTY(Shared::Source selected READ selected NOTIFY selectedChanged)
     Q_PROPERTY(QColor highlightColor READ highlightColor NOTIFY selectedChanged)
-    Q_PROPERTY(bool isRoot READ isRoot CONSTANT)
     using iterator = QVector<Shared::Source>::iterator;
     using const_iterator = QVector<Shared::Source>::const_iterator;
 
@@ -94,11 +93,6 @@ public:
     bool isChecked(const QUuid &item) const noexcept;
     int checkedCount() const;
     QUuid firstChecked() const noexcept;
-
-    bool isRoot() const
-    {
-        return !!parent();
-    }
 
     enum {
         TRANSFER_TXT    = 0,

@@ -26,7 +26,9 @@ OutputDevice::OutputDevice(QObject *parent) : QIODevice(parent),
     m_chanelCount(1),
     m_gain(1.f)
 {
-    connect(parent, SIGNAL(gainChanged(float)), this, SLOT(setGain(float)));
+    if (auto *generator = qobject_cast<GeneratorThread *>(parent)) {
+        connect(generator, &GeneratorThread::gainChanged, this, &OutputDevice::setGain);
+    }
 }
 
 OutputDevice::~OutputDevice()

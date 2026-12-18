@@ -38,9 +38,9 @@ Equalizer::Equalizer(QObject *parent)
     connect(m_filterList.get(), &SourceList::countChanged, this, &Equalizer::sizeChanged);
     connect(m_filterList.get(), &SourceList::postItemAppended, this, &Equalizer::postFilterAppended);
 
-    connect(&m_timer, SIGNAL(timeout()), SLOT(doUpdate()), Qt::DirectConnection);
-    connect(this, SIGNAL(needUpdate()), &m_timer, SLOT(start()));
-    connect(&m_timerThread, SIGNAL(finished()), &m_timer, SLOT(stop()), Qt::DirectConnection);
+    connect(&m_timer, &QTimer::timeout, this, &Equalizer::doUpdate, Qt::DirectConnection);
+    connect(this, &Equalizer::needUpdate, &m_timer, QOverload<>::of(&QTimer::start));
+    connect(&m_timerThread, &QThread::finished, &m_timer, &QTimer::stop, Qt::DirectConnection);
     m_timerThread.start();
 
     setActive(true);

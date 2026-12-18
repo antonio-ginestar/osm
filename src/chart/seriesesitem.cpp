@@ -173,7 +173,7 @@ bool SeriesesItem::appendDataSource(const Shared::Source &source)
 
 void SeriesesItem::removeDataSource(const Shared::Source &source)
 {
-    foreach (auto *series, m_serieses) {
+    for (auto *series : m_serieses) {
         if (series->source() == source) {
             emit series->preSourceDeleted();
             series->deleteLater();
@@ -196,7 +196,7 @@ void SeriesesItem::removeDataSource(const Shared::Source &source)
 
 void SeriesesItem::setSourceZIndex(const QUuid &source, int index)
 {
-    foreach (SeriesItem *series, m_serieses) {
+    for (SeriesItem *series : m_serieses) {
         if (series->source() && series->source()->uuid() == source) {
             series->setZIndex(index + 10);
             return;
@@ -206,7 +206,7 @@ void SeriesesItem::setSourceZIndex(const QUuid &source, int index)
 
 void SeriesesItem::setHighlighted(const QUuid &source)
 {
-    foreach (SeriesItem *series, m_serieses) {
+    for (SeriesItem *series : m_serieses) {
         series->setHighlighted((series->source() && series->source()->uuid() == source));
     }
 }
@@ -280,7 +280,7 @@ void SeriesesItem::update()
 {
     QQuickItem::update();
 
-    foreach (SeriesItem *series, m_serieses) {
+    for (SeriesItem *series : m_serieses) {
         series->update();
     }
     for (auto &child : childItems()) {

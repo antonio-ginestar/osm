@@ -27,9 +27,9 @@ SeriesItem::SeriesItem(const Shared::Source &source, QQuickItem *parent,
     setFlag(QQuickItem::ItemHasContents, true);
     setSize(parent->size());
 
-    connect(source.get(), SIGNAL(colorChanged(QColor)),  SLOT(update()));
-    connect(source.get(), SIGNAL(readyRead()),     SLOT(update()));
-    connect(source.get(), SIGNAL(activeChanged()), SLOT(update()));
+    connect(source.get(), &Abstract::Source::colorChanged, this, &QQuickItem::update);
+    connect(source.get(), &Abstract::Source::readyRead,    this, &QQuickItem::update);
+    connect(source.get(), &Abstract::Source::activeChanged, this, &QQuickItem::update);
 }
 
 const Shared::Source &SeriesItem::source() const

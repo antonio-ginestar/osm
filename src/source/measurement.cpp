@@ -94,9 +94,9 @@ Measurement::Measurement(QObject *parent) : Abstract::Source(parent), Meta::Meas
 
     m_timer.setInterval(TIMER_INTERVAL);
     m_timer.moveToThread(&m_timerThread);
-    connect(&m_timer, SIGNAL(timeout()), SLOT(transform()), Qt::DirectConnection);
-    connect(&m_timerThread, SIGNAL(started()), &m_timer, SLOT(start()), Qt::DirectConnection);
-    connect(&m_timerThread, SIGNAL(finished()), &m_timer, SLOT(stop()), Qt::DirectConnection);
+    connect(&m_timer, &QTimer::timeout, this, &Measurement::transform, Qt::DirectConnection);
+    connect(&m_timerThread, &QThread::started, &m_timer, QOverload<>::of(&QTimer::start), Qt::DirectConnection);
+    connect(&m_timerThread, &QThread::finished, &m_timer, &QTimer::stop, Qt::DirectConnection);
     connect(this, &Measurement::audioFormatChanged, this, &Measurement::onSampleRateChanged);
     if (auto *generatorThread = GeneratorThread::getInstance()) {
         connect(generatorThread, &GeneratorThread::samplesOut, this, &Measurement::newSamplesFromGenerator,
@@ -805,7 +805,6 @@ bool Measurement::loadCalibrationFile(const QUrl &fileName) noexcept
             continue;
 
         QStringList row;
-        qDebug() << line.indexOf("\t")  << line.indexOf(",") ;
         if (line.indexOf("\t") > 0) {
             row = line.split("\t");
         } else if (line.indexOf(",") > 0) {

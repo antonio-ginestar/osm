@@ -39,9 +39,11 @@ Axis::Axis(AxisDirection d, const Palette &palette, QQuickItem *parent)
       m_helperValue(NAN), m_period(), m_periodStart(0),
       m_unit()
 {
-    connect(parent, SIGNAL(widthChanged()), this, SLOT(parentWidthChanged()));
-    connect(parent, SIGNAL(heightChanged()), this, SLOT(parentHeightChanged()));
-    connect(&m_palette, SIGNAL(changed()), this, SLOT(update()));
+    connect(parent, &QQuickItem::widthChanged, this, &Axis::parentWidthChanged);
+    connect(parent, &QQuickItem::heightChanged, this, &Axis::parentHeightChanged);
+    connect(&m_palette, &Palette::changed, this, [this]() {
+        update();
+    });
     setWidth(parent->width());
     setHeight(parent->height());
     setZ(2);

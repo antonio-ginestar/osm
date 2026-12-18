@@ -69,14 +69,14 @@ jobs:
           target: desktop
           arch: ${{ matrix.arch }}
           # Linux Qt binaries need their matching ICU runtime, separate from qtbase.
-          archives: qtbase qtdeclarative qtsvg qttools qttranslations ${{ matrix.host == 'linux' && 'icu' || '' }}
-          modules: qttasktree qtshadertools
+          archives: qtbase qtdeclarative qttools qttranslations ${{ matrix.host == 'linux' && 'icu' || '' }}
+          modules: qttasktree
           setup-python: false
           # This upstream revision understands the Qt 6.11+ Windows compiler folders.
           aqtsource: git+https://github.com/miurahr/aqtinstall.git@5a49f2b391ae8ee1d3c0dd87f8b33c1d49a4deb7
           py7zrversion: '==1.1.3'
           cache: true
-          cache-key-prefix: osm-qt612-v1
+          cache-key-prefix: osm-qt612-v2
 
       - name: Configure Windows Release
         if: runner.os == 'Windows'
@@ -211,13 +211,13 @@ jobs:
           host: linux
           target: desktop
           arch: linux_gcc_64
-          archives: qtbase qtdeclarative qtsvg qttools qttranslations icu
-          modules: qttasktree qtshadertools
+          archives: qtbase qtdeclarative qttools qttranslations icu
+          modules: qttasktree
           setup-python: false
           aqtsource: git+https://github.com/miurahr/aqtinstall.git@5a49f2b391ae8ee1d3c0dd87f8b33c1d49a4deb7
           py7zrversion: '==1.1.3'
           cache: true
-          cache-key-prefix: osm-qt612-v1
+          cache-key-prefix: osm-qt612-v2
 
       - name: Configure Linux Debug ASan+UBSan
         run: >-

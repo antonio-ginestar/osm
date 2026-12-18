@@ -120,7 +120,7 @@ void GeneratorThread::init()
         connect(source, &OutputDevice::sampleError, this, &GeneratorThread::deviceError);
         connect(source, &OutputDevice::samplesOut, this, &GeneratorThread::samplesOut, Qt::DirectConnection);
     }
-    connect(this, SIGNAL(finished()), this, SLOT(finish()));
+    connect(this, &QThread::finished, this, &GeneratorThread::finish);
 }
 /*
  * finishes audio in current thread
@@ -238,7 +238,7 @@ void GeneratorThread::setChannels(const QSet<int> &channels)
 QVariant GeneratorThread::getAvailableTypes() const
 {
     QStringList nameList;
-    foreach (OutputDevice *o, m_sources) {
+    for (OutputDevice *o : m_sources) {
         nameList << o->name();
     }
     return QVariant::fromValue(nameList);

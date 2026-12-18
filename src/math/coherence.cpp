@@ -58,30 +58,6 @@ void Coherence::setDepth(const size_t &depth) noexcept
         a->fill(0);
     });
 }
-void Coherence::append(unsigned int i, const Complex &refernce, const Complex &measurement) noexcept
-{
-    if (i == 0) {
-        ++m_subpointer;
-        if (m_subpointer >= m_depth)
-            m_subpointer = 0;
-    }
-
-    m_Grr[i][m_subpointer] = std::pow(refernce.abs(), 2.f);
-    m_Gmm[i][m_subpointer] = std::pow(measurement.abs(), 2.f);
-    m_Grm[i][m_subpointer] = refernce.conjugate() * measurement;
-}
-float Coherence::value(unsigned int i) const noexcept
-{
-    float Crr(0), Cmm(0);
-    Complex Crm(0);
-
-    for (unsigned int j = 0; j < m_depth; ++j) {
-        Crm += m_Grm[i][j];
-        Crr += m_Grr[i][j];
-        Cmm += m_Gmm[i][j];
-    }
-    return Crm.abs() / std::sqrt(Crr * Cmm);
-}
 
 GNU_ALIGN void Coherence::calculate(Abstract::Data::FTData *dst, FourierTransform *src)
 {

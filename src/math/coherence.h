@@ -40,8 +40,6 @@ public:
 
     void setDepth(const size_t &depth) noexcept;
     void setSize(const size_t &size) noexcept;
-    [[deprecated]] void append(unsigned int i, const Complex &refernce, const Complex &measurement) noexcept;
-    [[deprecated]] float value(unsigned int i) const noexcept;
 
     void calculate(Abstract::Data::FTData *dst, FourierTransform *src);
     inline void calculateRR(unsigned int i, FourierTransform *src);

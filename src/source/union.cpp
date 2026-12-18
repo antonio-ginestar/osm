@@ -39,9 +39,9 @@ Union::Union(QObject *parent): Abstract::Source(parent),
     m_timer.moveToThread(&m_timerThread);
     connect(this, &Union::operationChanged, &Union::applyAutoName);
     connect(this, &Union::typeChanged, &Union::applyAutoName);
-    connect(&m_timer, SIGNAL(timeout()), SLOT(calc()), Qt::DirectConnection);
-    connect(this, SIGNAL(needUpdate()), &m_timer, SLOT(start()));
-    connect(&m_timerThread, SIGNAL(finished()), &m_timer, SLOT(stop()), Qt::DirectConnection);
+    connect(&m_timer, &QTimer::timeout, this, &Union::calc, Qt::DirectConnection);
+    connect(this, &Union::needUpdate, &m_timer, QOverload<>::of(&QTimer::start));
+    connect(&m_timerThread, &QThread::finished, &m_timer, &QTimer::stop, Qt::DirectConnection);
     m_timerThread.start();
     init();
     applyAutoName();

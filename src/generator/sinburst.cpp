@@ -18,6 +18,7 @@
 
 #include <QtMath>
 #include "sinburst.h"
+#include "generatorthread.h"
 
 SinBurst::SinBurst(QObject *parent)
     : OutputDevice{parent},
@@ -27,7 +28,9 @@ SinBurst::SinBurst(QObject *parent)
       m_burst(true)
 {
     m_name = "SinBurst";
-    connect(parent, SIGNAL(frequencyChanged(int)), this, SLOT(setFrequency(int)));
+    if (auto *generator = qobject_cast<GeneratorThread *>(parent)) {
+        connect(generator, &GeneratorThread::frequencyChanged, this, &SinBurst::setFrequency);
+    }
 }
 
 Sample SinBurst::sample()

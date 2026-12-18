@@ -22,26 +22,25 @@ Generator::Generator(Settings *settings, QObject *parent) : QObject(parent),
 {
     QMetaObject::invokeMethod(&m_thread, "init", Qt::QueuedConnection);
 
-    connect(&m_thread, SIGNAL(enabledChanged(bool)),  this, SIGNAL(enabledChanged(bool)),
+    connect(&m_thread, &GeneratorThread::enabledChanged,       this, &Generator::enabledChanged,
             Qt::QueuedConnection);
-    connect(&m_thread, SIGNAL(evenPolarityChanged(bool)),  this, SIGNAL(evenPolarityChanged(bool)),
+    connect(&m_thread, &GeneratorThread::evenPolarityChanged,  this, &Generator::evenPolarityChanged,
             Qt::QueuedConnection);
-    connect(&m_thread, SIGNAL(typeChanged(int)),      this, SIGNAL(typeChanged()),
+    connect(&m_thread, &GeneratorThread::typeChanged,          this, &Generator::typeChanged,
             Qt::QueuedConnection);
-    connect(&m_thread, SIGNAL(frequencyChanged(int)), this, SIGNAL(frequencyChanged(int)),
+    connect(&m_thread, &GeneratorThread::frequencyChanged,     this, &Generator::frequencyChanged,
             Qt::QueuedConnection);
-    connect(&m_thread, SIGNAL(startFrequencyChanged(int)), this, SIGNAL(startFrequencyChanged(int)),
+    connect(&m_thread, &GeneratorThread::startFrequencyChanged, this, &Generator::startFrequencyChanged,
             Qt::QueuedConnection);
-    connect(&m_thread, SIGNAL(endFrequencyChanged(int)), this, SIGNAL(endFrequencyChanged(int)),
+    connect(&m_thread, &GeneratorThread::endFrequencyChanged,  this, &Generator::endFrequencyChanged,
             Qt::QueuedConnection);
-    connect(&m_thread, SIGNAL(gainChanged(float)),    this, SIGNAL(gainChanged(float)),
+    connect(&m_thread, &GeneratorThread::gainChanged,          this, &Generator::gainChanged,
             Qt::QueuedConnection);
-    connect(&m_thread, SIGNAL(durationChanged(float)), this, SIGNAL(durationChanged(float)),
+    connect(&m_thread, &GeneratorThread::durationChanged,      this, &Generator::durationChanged,
             Qt::QueuedConnection);
-    connect(&m_thread, SIGNAL(channelsChanged(QSet<int>)),   this, SIGNAL(channelsChanged(QSet<int>)),
+    connect(&m_thread, &GeneratorThread::channelsChanged,      this, &Generator::channelsChanged,
             Qt::QueuedConnection);
-    connect(&m_thread, SIGNAL(deviceIdChanged(audio::DeviceInfo::Id)),  this,
-            SIGNAL(deviceIdChanged(audio::DeviceInfo::Id)),
+    connect(&m_thread, &GeneratorThread::deviceIdChanged,      this, &Generator::deviceIdChanged,
             Qt::QueuedConnection);
     connect(&m_thread, &GeneratorThread::deviceError, this, [this]() {
         setEnabled(false);

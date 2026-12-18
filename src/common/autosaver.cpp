@@ -27,8 +27,7 @@ AutoSaver::AutoSaver(Settings *settings, const std::shared_ptr<SourceList> &list
     m_timer.moveToThread(&m_timerThread);
 
     connect(&m_timer, &QTimer::timeout, this, &AutoSaver::save, Qt::DirectConnection);
-    //Qt bug: &QThread::started doesn't work
-    connect(&m_timerThread, SIGNAL(started()),  &m_timer, SLOT(start()), Qt::DirectConnection);
+    connect(&m_timerThread, &QThread::started, &m_timer, QOverload<>::of(&QTimer::start), Qt::DirectConnection);
     connect(&m_timerThread, &QThread::finished, &m_timer, &QTimer::stop,  Qt::DirectConnection);
 
     m_timerThread.start();

@@ -26,17 +26,17 @@
 #include "common/settings.h"
 #include "common/logger.h"
 #include "common/notifier.h"
-#include "src/generator/generator.h"
-#include "src/targettrace.h"
-#include "src/source/union.h"
-#include "src/source/standardline.h"
-#include "src/model/sourcemodel.h"
-#include "src/sourcelist.h"
-#include "src/shared/sourcelist_shared.h"
-#include "src/source/group.h"
-#include "src/chart/variablechart.h"
-#include "src/chart/splitviewobserver.h"
-#include "src/source/measurement.h"
+#include "generator/generator.h"
+#include "targettrace.h"
+#include "source/union.h"
+#include "source/standardline.h"
+#include "model/sourcemodel.h"
+#include "sourcelist.h"
+#include "shared/sourcelist_shared.h"
+#include "source/group.h"
+#include "chart/variablechart.h"
+#include "chart/splitviewobserver.h"
+#include "source/measurement.h"
 
 #include "audio/client.h"
 #include "audio/devicemodel.h"
@@ -47,7 +47,7 @@
 #include "chart/meterplot.h"
 
 #ifdef GRAPH_METAL
-#include "src/chart/metal/seriesnode.h"
+#include "chart/metal/seriesnode.h"
 #endif
 
 #ifndef APP_GIT_VERSION

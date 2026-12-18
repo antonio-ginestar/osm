@@ -27,7 +27,7 @@ SpectrogramPlot::SpectrogramPlot(Settings *settings, QQuickItem *parent): Freque
     setFlag(QQuickItem::ItemHasContents);
     m_y.setCentralLabel(m_y.min() - 1.f);
     m_y.setUnit("s");
-    connect(this, SIGNAL(pointsPerOctaveChanged(unsigned int)), this, SLOT(update()));
+    connect(this, &SpectrogramPlot::pointsPerOctaveChanged, this, &Plot::update);
 }
 
 void SpectrogramPlot::setSettings(Settings *settings) noexcept
