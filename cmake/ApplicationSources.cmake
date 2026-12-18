@@ -1,6 +1,4 @@
-set(OSM_APPLICATION_SOURCES
-    src/main.cpp
-
+set(OSM_CORE_SOURCES
     src/abstract/data.cpp
     src/abstract/data.h
     src/abstract/levelsdata.cpp

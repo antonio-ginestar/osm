@@ -3,12 +3,12 @@ function(osm_configure_audio_backend target)
         message(STATUS "Open Sound Meter audio backend: WASAPI")
         # WASAPI includes Windows headers, including in the combined moc source.
         # Keep their min/max macros from colliding with chart methods.
-        target_compile_definitions(${target} PRIVATE NOMINMAX)
+        target_compile_definitions(${target} PUBLIC NOMINMAX)
         target_sources(${target} PRIVATE
             src/audio/plugins/wasapi.cpp
             src/audio/plugins/wasapi.h
         )
-        target_link_libraries(${target} PRIVATE ole32)
+        target_link_libraries(${target} PUBLIC ole32)
 
         set(OSM_ASIO_SDK "" CACHE PATH "Path to an external ASIO SDK")
         if(OSM_ASIO_SDK)
@@ -43,7 +43,7 @@ function(osm_configure_audio_backend target)
                 "${OSM_ASIO_SDK}/host/asiodrivers.cpp"
                 "${OSM_ASIO_SDK}/host/pc/asiolist.cpp"
             )
-            target_link_libraries(${target} PRIVATE Advapi32)
+            target_link_libraries(${target} PUBLIC Advapi32)
         endif()
     elseif(APPLE)
         message(STATUS "Open Sound Meter audio backend: CoreAudio")
@@ -53,7 +53,7 @@ function(osm_configure_audio_backend target)
             src/audio/plugins/coreaudio.cpp
             src/audio/plugins/coreaudio.h
         )
-        target_link_libraries(${target} PRIVATE
+        target_link_libraries(${target} PUBLIC
             "${OSM_COREAUDIO_FRAMEWORK}"
             "${OSM_AUDIOTOOLBOX_FRAMEWORK}"
         )
@@ -64,7 +64,7 @@ function(osm_configure_audio_backend target)
             src/audio/plugins/alsa.cpp
             src/audio/plugins/alsa.h
         )
-        target_link_libraries(${target} PRIVATE ALSA::ALSA)
+        target_link_libraries(${target} PUBLIC ALSA::ALSA)
     else()
         message(FATAL_ERROR
             "Unsupported desktop platform: no native audio backend is available"

@@ -177,5 +177,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(WavFileTest)
+QTEST_GUILESS_MAIN(WavFileTest)
 #include "wavfile_test.moc"

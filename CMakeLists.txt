@@ -53,7 +53,6 @@ find_package(Qt6 6.12.0 REQUIRED COMPONENTS
     Quick
     QuickControls2
     QuickDialogs2
-    Test
     Widgets
 )
 
@@ -63,30 +62,22 @@ include(cmake/ApplicationSources.cmake)
 
 string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" osm_processor)
 if(osm_processor MATCHES "^(aarch64|arm64|arm)")
-    list(APPEND OSM_APPLICATION_SOURCES src/armmath.h)
+    list(APPEND OSM_CORE_SOURCES src/armmath.h)
 else()
-    list(APPEND OSM_APPLICATION_SOURCES
+    list(APPEND OSM_CORE_SOURCES
         src/math/ssemath.cpp
         src/math/ssemath.h
     )
 endif()
 
-qt_add_executable(OpenSoundMeter
-    ${OSM_APPLICATION_SOURCES}
+add_library(osm_core STATIC
+    ${OSM_CORE_SOURCES}
 )
 
-target_sources(OpenSoundMeter PRIVATE
-    audio/noises.qrc
-    fonts/fonts.qrc
-    images.qrc
-    shaders/shaders.qrc
-)
-
-include(qml/CMakeLists.txt)
 include(cmake/AudioBackends.cmake)
-osm_configure_audio_backend(OpenSoundMeter)
+osm_configure_audio_backend(osm_core)
 include(cmake/RenderBackends.cmake)
-osm_configure_render_backend(OpenSoundMeter)
+osm_configure_render_backend(osm_core)
 
 execute_process(
     COMMAND git describe --tags --always
@@ -99,12 +90,12 @@ if(NOT OSM_GIT_VERSION)
     set(OSM_GIT_VERSION "unknown")
 endif()
 
-target_compile_definitions(OpenSoundMeter PRIVATE
+target_compile_definitions(osm_core PUBLIC
     APP_GIT_VERSION="${OSM_GIT_VERSION}"
     QT_MESSAGELOGCONTEXT
 )
 
-target_include_directories(OpenSoundMeter PRIVATE
+target_include_directories(osm_core PUBLIC
     src
     src/chart
     src/common
@@ -115,9 +106,37 @@ target_include_directories(OpenSoundMeter PRIVATE
     src/source
 )
 
+target_link_libraries(osm_core
+    PUBLIC
+        osm_compile_options
+        Qt6::Core
+    PRIVATE
+        Qt6::Gui
+        Qt6::Network
+        Qt6::OpenGL
+        Qt6::Qml
+        Qt6::Quick
+        Qt6::QuickControls2
+        Qt6::QuickDialogs2
+        Qt6::Widgets
+)
+
+qt_extract_metatypes(osm_core)
+
+qt_add_executable(OpenSoundMeter
+    src/main.cpp
+    src/qmltypes.h
+)
+
+target_sources(OpenSoundMeter PRIVATE
+    audio/noises.qrc
+    fonts/fonts.qrc
+    images.qrc
+    shaders/shaders.qrc
+)
+
 target_link_libraries(OpenSoundMeter PRIVATE
-    osm_compile_options
-    Qt6::Core
+    osm_core
     Qt6::Gui
     Qt6::Network
     Qt6::OpenGL
@@ -128,7 +147,15 @@ target_link_libraries(OpenSoundMeter PRIVATE
     Qt6::Widgets
 )
 
+get_target_property(osm_metal_library osm_core OSM_METAL_LIBRARY)
+if(osm_metal_library)
+    set_property(TARGET OpenSoundMeter PROPERTY OSM_METAL_LIBRARY "${osm_metal_library}")
+endif()
+
+include(qml/CMakeLists.txt)
+
 if(BUILD_TESTING)
+    find_package(Qt6 6.12.0 REQUIRED COMPONENTS Test)
     add_subdirectory(tests)
 endif()
 

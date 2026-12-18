@@ -127,5 +127,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(FftDspTest)
+QTEST_GUILESS_MAIN(FftDspTest)
 #include "fft_dsp_test.moc"

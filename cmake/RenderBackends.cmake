@@ -14,8 +14,8 @@ function(osm_configure_render_backend target)
 
     if(graph_backend STREQUAL "OPENGL")
         message(STATUS "Open Sound Meter chart backend: OpenGL")
-        target_compile_definitions(${target} PRIVATE GRAPH_OPENGL)
-        target_include_directories(${target} PRIVATE src/chart/opengl)
+        target_compile_definitions(${target} PUBLIC GRAPH_OPENGL)
+        target_include_directories(${target} PUBLIC src/chart/opengl)
         target_sources(${target} PRIVATE
             src/chart/opengl/coherenceseriesrenderer.cpp
             src/chart/opengl/coherenceseriesrenderer.h
@@ -57,8 +57,8 @@ function(osm_configure_render_backend target)
         find_library(OSM_METAL_FRAMEWORK Metal REQUIRED)
         find_program(OSM_XCRUN_EXECUTABLE xcrun REQUIRED)
 
-        target_compile_definitions(${target} PRIVATE GRAPH_METAL)
-        target_include_directories(${target} PRIVATE src/chart/metal)
+        target_compile_definitions(${target} PUBLIC GRAPH_METAL)
+        target_include_directories(${target} PUBLIC src/chart/metal)
         target_sources(${target} PRIVATE
             src/chart/metal/coherenceseriesnode.h
             src/chart/metal/coherenceseriesnode.mm
@@ -92,7 +92,7 @@ function(osm_configure_render_backend target)
             src/chart/metal/xyseriesnode.h
             src/chart/metal/xyseriesnode.mm
         )
-        target_link_libraries(${target} PRIVATE "${OSM_METAL_FRAMEWORK}")
+        target_link_libraries(${target} PUBLIC "${OSM_METAL_FRAMEWORK}")
 
         set(metal_source "${CMAKE_CURRENT_SOURCE_DIR}/src/chart/metal/shaders.metal")
         set(metal_air "${CMAKE_CURRENT_BINARY_DIR}/OpenSoundMeter-shaders.air")

@@ -95,5 +95,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(AveragingTest)
+QTEST_GUILESS_MAIN(AveragingTest)
 #include "averaging_test.moc"
