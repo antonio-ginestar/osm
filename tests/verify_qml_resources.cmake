@@ -10,12 +10,7 @@ if(qml_file_count EQUAL 0)
 endif()
 
 foreach(qml_source_file IN LISTS qml_source_files)
-    file(RELATIVE_PATH rel_path "${QML_SOURCE_DIRECTORY}" "${qml_source_file}")
-    if(rel_path STREQUAL "Plot/ImplulseProperties.qml")
-        set(expected_alias "Plot/ImpulseProperties.qml")
-    else()
-        set(expected_alias "${rel_path}")
-    endif()
+    file(RELATIVE_PATH expected_alias "${QML_SOURCE_DIRECTORY}" "${qml_source_file}")
     string(FIND
         "${qml_resource_manifest}"
         "alias=\"${expected_alias}\""

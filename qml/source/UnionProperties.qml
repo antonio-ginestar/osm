@@ -25,6 +25,7 @@ import OpenSoundMeter 1.0
 import "qrc:/elements"
 
 Item {
+    id: unionProperties
     property var dataObject
     property var dataObjectData : dataObject.data
 
@@ -77,29 +78,10 @@ Item {
                 wrapMode: Text.WordWrap
             }
 
-            ColorPicker {
-                id: colorPicker
-                Layout.preferredWidth: 25
-                Layout.preferredHeight: 25
-                Layout.margins: 0
-
-                onColorChanged: {
-                    dataObjectData.color = color
-                }
-
-                Component.onCompleted: {
-                    color = dataObjectData.color
-                }
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("series color")
-            }
-
-            NameField {
-                id:titleField
-                target: dataObject
-                implicitWidth: 120
-                Layout.alignment: Qt.AlignVCenter
-                onTextEdited: dataObjectData.autoName = false;
+            SourceColorName {
+                dataObject: unionProperties.dataObject
+                nameImplicitWidth: 120
+                disableAutoNameOnEdit: true
             }
 
             Button {

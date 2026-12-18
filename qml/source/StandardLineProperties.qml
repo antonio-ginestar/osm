@@ -25,6 +25,7 @@ import SourceModel 1.0
 import "qrc:/elements"
 
 Item {
+    id: standardLineProperties
     property var dataObject
     property var dataObjectData : dataObject.data
     readonly property int elementWidth: Math.min(200, width / 6)
@@ -65,28 +66,9 @@ Item {
                 Layout.fillWidth: true
             }
 
-            ColorPicker {
-                id: colorPicker
-                Layout.preferredWidth: 25
-                Layout.preferredHeight: 25
-                Layout.margins: 0
-
-                onColorChanged: {
-                    dataObjectData.color = color
-                }
-
-                Component.onCompleted: {
-                    color = dataObjectData.color
-                }
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("series color")
-            }
-
-            NameField {
-                id:titleField
-                target: dataObject
-                implicitWidth: 100
-                Layout.alignment: Qt.AlignVCenter
+            SourceColorName {
+                dataObject: standardLineProperties.dataObject
+                nameImplicitWidth: 100
             }
         }
 
@@ -98,7 +80,7 @@ Item {
                 displayText: (dataObjectData.transformMode === Measurement.LFT ? "LTW" : (transformModeSelect.width > 120 ? "Power:" : "") + currentText)
                 enabled: !dataObjectData.limited
                 ToolTip.visible: hovered
-                ToolTip.text: qsTr("Transfrom mode")
+                ToolTip.text: qsTr("Transform mode")
                 onCurrentIndexChanged: dataObjectData.transformMode = currentIndex;
                 Layout.preferredWidth: elementWidth
 

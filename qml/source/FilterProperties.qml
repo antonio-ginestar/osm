@@ -26,6 +26,7 @@ import Measurement 1.0
 import "qrc:/elements"
 
 Item {
+    id: filterProperties
     property var dataObject
     property var dataObjectData : dataObject.data
     readonly property int elementWidth: Math.min(200, width / 6)
@@ -44,7 +45,7 @@ Item {
                 displayText: (dataObjectData.mode === Measurement.LFT ? "LTW" : (modeSelect.width > 120 ? "Power:" : "") + currentText)
                 enabled: !dataObjectData.limited
                 ToolTip.visible: hovered
-                ToolTip.text: qsTr("Transfrom mode")
+                ToolTip.text: qsTr("Transform mode")
                 onCurrentIndexChanged: dataObjectData.mode = currentIndex;
                 Layout.preferredWidth: elementWidth
 
@@ -98,30 +99,11 @@ Item {
                 Layout.alignment: Qt.AlignVCenter
             }
 
-            ColorPicker {
-                id: colorPicker
-                Layout.preferredWidth: 25
-                Layout.preferredHeight: 25
-                Layout.margins: 0
-
-                onColorChanged: {
-                    dataObjectData.color = color
-                }
-
-                Component.onCompleted: {
-                    color = dataObjectData.color
-                }
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("series color")
-            }
-
-            NameField {
-                id:titleField
-                target: dataObject
-                onTextEdited: dataObjectData.autoName = false;
-                Layout.preferredWidth: elementWidth - 30
-                Layout.minimumWidth: 100
-                Layout.alignment: Qt.AlignVCenter
+            SourceColorName {
+                dataObject: filterProperties.dataObject
+                namePreferredWidth: elementWidth - 30
+                nameMinimumWidth: 100
+                disableAutoNameOnEdit: true
             }
 
             RowLayout {

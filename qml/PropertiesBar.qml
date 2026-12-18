@@ -80,7 +80,6 @@ Item {
             else
             console.error("qml not set for ", pushObject)
         }
-        delete pushObject;
     }
 
     function reset() {

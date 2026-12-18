@@ -17,13 +17,13 @@
  */
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import OpenSoundMeter 1.0
 import Measurement 1.0
 import "qrc:/elements"
 
 Item {
+    id: groupProperties
     property var dataObject
     property var dataObjectData : dataObject.data
     readonly property int elementWidth: 200
@@ -39,29 +39,10 @@ Item {
                 Layout.fillWidth: true
             }
 
-            ColorPicker {
-                id: colorPicker
-                Layout.preferredWidth: 25
-                Layout.preferredHeight: 25
-                Layout.margins: 0
-
-                onColorChanged: {
-                    dataObjectData.color = color
-                }
-
-                Component.onCompleted: {
-                    color = dataObjectData.color
-                }
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("series color")
-            }
-
-            NameField {
-                id:titleField
-                target: dataObject
-                Layout.preferredWidth: elementWidth - 30
-                Layout.minimumWidth: 100
-                Layout.alignment: Qt.AlignVCenter
+            SourceColorName {
+                dataObject: groupProperties.dataObject
+                namePreferredWidth: elementWidth - 30
+                nameMinimumWidth: 100
             }
 
             RowLayout {

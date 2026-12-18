@@ -25,6 +25,7 @@ import SourceModel 1.0
 import "qrc:/elements"
 
 Item {
+    id: windowingProperties
     property var dataObject
     property var dataObjectData : dataObject.data
     readonly property int elementWidth: width / 5
@@ -116,25 +117,10 @@ Item {
                 Layout.fillWidth: true
             }
 
-            ColorPicker {
-                id: colorPicker
-
-                Layout.preferredWidth: 25
-                Layout.preferredHeight: 25
-                Layout.margins: 5
-
-                onColorChanged: {
-                    dataObjectData.color = color
-                }
-                Component.onCompleted: {
-                    colorPicker.color = dataObjectData.color
-                }
-            }
-
-            NameField {
-                Layout.preferredWidth: 130
-                target: dataObject
-                Layout.alignment: Qt.AlignVCenter
+            SourceColorName {
+                dataObject: windowingProperties.dataObject
+                pickerMargin: 5
+                namePreferredWidth: 130
             }
         }
 
@@ -191,7 +177,7 @@ Item {
                 onCurrentIndexChanged: dataObjectData.mode = currentIndex;
                 Layout.preferredWidth: elementWidth
                 ToolTip.visible: hovered
-                ToolTip.text: qsTr("Transfrom mode")
+                ToolTip.text: qsTr("Transform mode")
             }
 
             DropDown {

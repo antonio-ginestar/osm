@@ -15,13 +15,10 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Dialogs
 
-import "../" as Root
 import "../elements"
 import SourceModel 1.0
 import OpenSoundMeter 1.0
@@ -38,46 +35,8 @@ Item {
             id: axis
             spacing: 0
 
-            SelectableSpinBox {
-                value: dataObject.xmin
-                onValueChanged: dataObject.xmin = value
-                from: dataObject.xLowLimit
-                to: dataObject.xHighLimit
-                editable: true
-                implicitWidth: 170
-                Layout.fillWidth: true
-
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("x from")
-
-                textFromValue: function(value, locale) {
-                    return Number(value) + "Hz"
-                }
-
-                valueFromText: function(text, locale) {
-                    return parseInt(text)
-                }
-            }
-
-            SelectableSpinBox {
-                value: dataObject.xmax
-                onValueChanged: dataObject.xmax = value
-                from: dataObject.xLowLimit
-                to: dataObject.xHighLimit
-                editable: true
-                implicitWidth: 170
-                Layout.fillWidth: true
-
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("x to")
-
-                textFromValue: function(value, locale) {
-                    return Number(value) + "Hz"
-                }
-
-                valueFromText: function(text, locale) {
-                    return parseInt(text)
-                }
+            HzAxisSpinBoxes {
+                dataObject: chartProperties.dataObject
             }
 
             SelectableSpinBox {
@@ -144,13 +103,8 @@ Item {
                 }
             }
 
-            Button {
-                font.family: "Osm"
-                text: "\ue804"
-                implicitWidth: 60
-                onClicked: fileDialog.open();
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("save chart as an image")
+            PlotSaveImageButton {
+                dataObject: chartProperties.dataObject
             }
         }
         RowLayout {
@@ -226,20 +180,6 @@ Item {
                 sources: sourceList
                 dataObject: chartProperties.dataObject
                 Layout.preferredWidth: 200
-            }
-
-            FileDialog {
-                id: fileDialog
-                fileMode: FileDialog.SaveFile
-                title: "Please choose a file's name"
-                currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
-                nameFilters: ["PNG image (*.png)"]
-                defaultSuffix: "png"
-                onAccepted: {
-                    dataObject.parent.grabToImage(function(result) {
-                        result.saveToFile(dataObject.parent.urlForGrab(fileDialog.selectedFile));
-                    });
-                }
             }
         }
     }

@@ -20,7 +20,7 @@
 #include <qsysinfo.h>
 #include <QVector>
 #include <memory>
-#include "tcpreciever.h"
+#include "tcpreceiver.h"
 
 namespace remote {
 

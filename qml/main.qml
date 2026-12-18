@@ -130,7 +130,7 @@ ApplicationWindow {
         }
 
         //Properties area
-        PropetiesBar {
+        PropertiesBar {
             id: bottomtab
             Layout.preferredHeight: implicitHeight
             Layout.fillWidth: true

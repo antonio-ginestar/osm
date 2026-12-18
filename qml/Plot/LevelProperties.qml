@@ -15,14 +15,11 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Dialogs
 import QtQuick.Controls.Material
 
-import "../" as Root
 import "../elements"
 import SourceModel 1.0
 import OpenSoundMeter 1.0
@@ -35,175 +32,96 @@ Item {
         anchors.fill: parent
         spacing: 0
 
-    RowLayout {
-        spacing: 0
+        RowLayout {
+            spacing: 0
 
-        FloatSpinBox {
-            id: xminFloatBox
-            min: dataObject.xLowLimit
-            max: dataObject.xHighLimit
-            value: dataObject.xmin
-            tooltiptext: qsTr("x from")
-            onValueChanged: dataObject.xmin = value
-            implicitWidth: 170
-            Layout.fillWidth: true
-            units: dataObject.xLabel
-        }
-
-        FloatSpinBox {
-            id: xmaxFloatBox
-            min: dataObject.xLowLimit
-            max: dataObject.xHighLimit
-            value: dataObject.xmax
-            tooltiptext: qsTr("x to")
-            onValueChanged: dataObject.xmax = value
-            implicitWidth: 170
-            Layout.fillWidth: true
-            units: dataObject.xLabel
-        }
-
-        FloatSpinBox {
-            id: yminFloatBox
-            min: dataObject.yLowLimit
-            max: dataObject.yHighLimit
-            value: dataObject.ymin
-            tooltiptext: qsTr("y from")
-            onValueChanged: dataObject.ymin = value
-            implicitWidth: 170
-            Layout.fillWidth: true
-            units: dataObject.yLabel
-        }
-
-        FloatSpinBox {
-            id: ymaxFloatBox
-            min: dataObject.yLowLimit
-            max: dataObject.yHighLimit
-            value: dataObject.ymax
-            tooltiptext: qsTr("y to")
-            onValueChanged: dataObject.ymax = value
-            implicitWidth: 170
-            Layout.fillWidth: true
-            units: dataObject.yLabel
-        }
-
-        Button {
-            font.family: "Osm"
-            text: "\ue804"
-            implicitWidth: 60
-            onClicked: fileDialog.open();
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("save chart as an image")
-        }
-
-        Connections {
-            target: dataObject
-            function onXminChanged() {
-                xminFloatBox.value = dataObject.xmin;
-            }
-            function onXmaxChanged() {
-                xmaxFloatBox.value = dataObject.xmax;
-            }
-            function onYminChanged() {
-                yminFloatBox.min = dataObject.yLowLimit;
-                yminFloatBox.max = dataObject.yHighLimit;
-                ymaxFloatBox.min = dataObject.yLowLimit;
-                ymaxFloatBox.max = dataObject.yHighLimit;
-                yminFloatBox.value = dataObject.ymin;
-            }
-            function onYmaxChanged() {
-                yminFloatBox.min = dataObject.yLowLimit;
-                yminFloatBox.max = dataObject.yHighLimit;
-                ymaxFloatBox.min = dataObject.yLowLimit;
-                ymaxFloatBox.max = dataObject.yHighLimit;
-                ymaxFloatBox.value = dataObject.ymax;
-            }
-        }
-    }
-    RowLayout {
-
-        DropDown {
-            Layout.preferredWidth: 100
-
-            model: dataObject.availableTypes
-            currentIndex: model.indexOf(dataObject.type)
-
-            onCurrentValueChanged: dataObject.type = currentValue
-
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("type")
-        }
-
-        TitledCombo {
-            id: type
-            Layout.preferredWidth: 100
-            model: ["dBFs", "SPL"]
-            enabled: dataObject.type === "RMS"
-            currentIndex: dataObject.mode
-            onCurrentIndexChanged: {
-                dataObject.mode = currentIndex;
+            FloatAxisSpinBoxes {
+                dataObject: chartProperties.dataObject
+                axis: "x"
+                units: chartProperties.dataObject.xLabel
             }
 
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("scale")
+            FloatAxisSpinBoxes {
+                dataObject: chartProperties.dataObject
+                axis: "y"
+                units: chartProperties.dataObject.yLabel
+                syncLimits: true
+            }
+
+            PlotSaveImageButton {
+                dataObject: chartProperties.dataObject
+            }
         }
+        RowLayout {
+            DropDown {
+                Layout.preferredWidth: 100
 
-        DropDown {
-            Layout.preferredWidth: 100
-            model: dataObject.availableCurves
-            currentIndex: model.indexOf(dataObject.curve)
-            onCurrentValueChanged: dataObject.curve = currentValue
+                model: dataObject.availableTypes
+                currentIndex: model.indexOf(dataObject.type)
 
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("weighting")
-        }
+                onCurrentValueChanged: dataObject.type = currentValue
 
-        DropDown {
-            Layout.preferredWidth: 100
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("type")
+            }
 
-            model: dataObject.availableTimes
-            currentIndex: model.indexOf(dataObject ? dataObject.time : "")
-            onCurrentValueChanged: if(dataObject && currentValue) { dataObject.time = currentValue; }
+            TitledCombo {
+                id: type
+                Layout.preferredWidth: 100
+                model: ["dBFs", "SPL"]
+                enabled: dataObject.type === "RMS"
+                currentIndex: dataObject.mode
+                onCurrentIndexChanged: {
+                    dataObject.mode = currentIndex;
+                }
 
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("time")
-        }
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("scale")
+            }
 
-        Button {
-            text: "pause"
-            checkable: true
-            checked: dataObject.pause
-            onCheckedChanged: dataObject.pause = checked
-            Material.background: parent.Material.background
+            DropDown {
+                Layout.preferredWidth: 100
+                model: dataObject.availableCurves
+                currentIndex: model.indexOf(dataObject.curve)
+                onCurrentValueChanged: dataObject.curve = currentValue
 
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("pause updating")
-        }
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("weighting")
+            }
 
-        Item {
-            Layout.fillWidth: true
-        }
+            DropDown {
+                Layout.preferredWidth: 100
 
-        Select {
-            id: selectFilter
-            tooltip: qsTr("show only selected sources")
-            sources: sourceList
-            dataObject: chartProperties.dataObject
-            Layout.preferredWidth: 200
-        }
+                model: dataObject.availableTimes
+                currentIndex: model.indexOf(dataObject ? dataObject.time : "")
+                onCurrentValueChanged: if (dataObject && currentValue) { dataObject.time = currentValue; }
 
-        FileDialog {
-            id: fileDialog
-            fileMode: FileDialog.SaveFile
-            title: "Please choose a file's name"
-            currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
-            nameFilters: ["PNG image (*.png)"]
-            defaultSuffix: "png"
-            onAccepted: {
-                dataObject.parent.grabToImage(function(result) {
-                    result.saveToFile(dataObject.parent.urlForGrab(fileDialog.selectedFile));
-                });
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("time")
+            }
+
+            Button {
+                text: "pause"
+                checkable: true
+                checked: dataObject.pause
+                onCheckedChanged: dataObject.pause = checked
+                Material.background: parent.Material.background
+
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("pause updating")
+            }
+
+            Item {
+                Layout.fillWidth: true
+            }
+
+            Select {
+                id: selectFilter
+                tooltip: qsTr("show only selected sources")
+                sources: sourceList
+                dataObject: chartProperties.dataObject
+                Layout.preferredWidth: 200
             }
         }
     }
-  }
 }

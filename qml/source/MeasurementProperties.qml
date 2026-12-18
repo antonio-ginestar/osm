@@ -295,7 +295,7 @@ Item {
                 currentIndex: dataObjectData.mode
                 displayText: (dataObjectData.mode === Measurement.LFT ? "LTW" : (modeSelect.width > 120 ? "Power:" : "") + currentText)
                 ToolTip.visible: hovered
-                ToolTip.text: qsTr("Transfrom mode")
+                ToolTip.text: qsTr("Transform mode")
                 onCurrentIndexChanged: dataObjectData.mode = currentIndex;
                 Layout.preferredWidth: elementWidth
             }

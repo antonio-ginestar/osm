@@ -198,8 +198,8 @@ set(OSM_CORE_SOURCES
     src/remote/remoteclient.h
     src/remote/server.cpp
     src/remote/server.h
-    src/remote/tcpreciever.cpp
-    src/remote/tcpreciever.h
+    src/remote/tcpreceiver.cpp
+    src/remote/tcpreceiver.h
     src/remote/variantjson.cpp
     src/remote/variantjson.h
 

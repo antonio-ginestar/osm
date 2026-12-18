@@ -4,7 +4,7 @@
 #include <memory>
 
 #include "remote/network.h"
-#include "remote/tcpreciever.h"
+#include "remote/tcpreceiver.h"
 
 class RemoteNetworkTest : public QObject
 {

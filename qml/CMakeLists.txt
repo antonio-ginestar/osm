@@ -12,7 +12,7 @@ set(OSM_QML_FILES
     qml/ModalDialog.qml
     qml/MulticolorCheckBox.qml
     qml/PropertiesOpener.qml
-    qml/PropetiesBar.qml
+    qml/PropertiesBar.qml
     qml/RemoteProperties.qml
     qml/Shortcuts.qml
     qml/SideBar.qml
@@ -23,7 +23,7 @@ set(OSM_QML_FILES
     qml/Plot/CoherenceProperties.qml
     qml/Plot/CrestFactorProperties.qml
     qml/Plot/GroupDelayProperties.qml
-    qml/Plot/ImplulseProperties.qml
+    qml/Plot/ImpulseProperties.qml
     qml/Plot/LevelProperties.qml
     qml/Plot/MagnitudeProperties.qml
     qml/Plot/NyquistProperties.qml
@@ -37,12 +37,18 @@ set(OSM_QML_FILES
     qml/SPL/MeterProperties.qml
     qml/elements/ColorPicker.qml
     qml/elements/ColoredMenuItem.qml
+    qml/elements/CoherenceControls.qml
     qml/elements/DropDown.qml
+    qml/elements/FloatAxisSpinBoxes.qml
     qml/elements/FloatSpinBox.qml
     qml/elements/GeneratorChannelSelect.qml
+    qml/elements/HzAxisSpinBoxes.qml
     qml/elements/NameField.qml
+    qml/elements/PlotSaveImageButton.qml
+    qml/elements/PpoCombo.qml
     qml/elements/Select.qml
     qml/elements/SelectableSpinBox.qml
+    qml/elements/SourceColorName.qml
     qml/elements/TitledCombo.qml
     qml/menu/Side.qml
     qml/menu/Top.qml
@@ -73,10 +79,6 @@ foreach(qml_file IN LISTS OSM_QML_FILES)
         QT_RESOURCE_ALIAS "${qml_resource_alias}"
     )
 endforeach()
-
-set_source_files_properties(qml/Plot/ImplulseProperties.qml PROPERTIES
-    QT_RESOURCE_ALIAS Plot/ImpulseProperties.qml
-)
 
 set_source_files_properties(qml/Meter.qml PROPERTIES
     QT_QML_SOURCE_TYPENAME LevelMeter
