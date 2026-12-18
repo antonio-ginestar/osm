@@ -23,14 +23,16 @@
 #include <QOpenGLVersionFunctionsFactory>
 #include "seriesfbo.h"
 #include "../plot.h"
+#include "common/notifier.h"
 #include "common/profiler.h"
 #include "chart/seriesesitem.h"
+#include <atomic>
 using namespace Chart;
 
 SeriesRenderer::SeriesRenderer() :
     m_program(), m_openGLFunctions(nullptr), m_openGL33CoreFunctions(nullptr),
     m_retinaScale(1),
-    m_colorUniform(0), m_positionAttribute(0),
+    m_colorUniform(0),
     m_width(0), m_height(0), m_weight(2),
     m_renderActive(false),
     m_refreshBuffers(true),
@@ -48,19 +50,29 @@ SeriesRenderer::~SeriesRenderer()
 QOpenGLFramebufferObject *SeriesRenderer::createFramebufferObject(const QSize &size)
 {
     QOpenGLFramebufferObjectFormat format;
-    format.setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
+    format.setAttachment(QOpenGLFramebufferObject::NoAttachment);
     if (!m_openGLFunctions) {
-        m_openGLFunctions = QOpenGLContext::currentContext()->functions();
-        m_openGLFunctions->initializeOpenGLFunctions();
+        auto *context = QOpenGLContext::currentContext();
+        m_openGLFunctions = context ? context->functions() : nullptr;
+        if (m_openGLFunctions) {
+            m_openGLFunctions->initializeOpenGLFunctions();
+        }
 
-#if !defined(QT_NO_OPENGL) && !defined(QT_OPENGL_ES_2)
-        m_openGL33CoreFunctions =
-            QOpenGLVersionFunctionsFactory::get<QOpenGLFunctions_3_3_Core>(QOpenGLContext::currentContext());
-#endif
+        m_openGL33CoreFunctions = context
+            ? QOpenGLVersionFunctionsFactory::get<QOpenGLFunctions_3_3_Core>(context)
+            : nullptr;
         if (m_openGL33CoreFunctions) {
             m_openGL33CoreFunctions->initializeOpenGLFunctions();
+            init();
+        } else {
+            static std::atomic<bool> notified{false};
+            if (!notified.exchange(true)) {
+                emit Notifier::getInstance()->newMessage(
+                    "OpenGL",
+                    "OpenGL 3.3 Core profile is required to render plots."
+                );
+            }
         }
-        init();
     }
     return new QOpenGLFramebufferObject(size, format);
 }
@@ -96,52 +108,6 @@ void SeriesRenderer::synchronize(QQuickFramebufferObject *item)
     }
 }
 
-float SeriesRenderer::coherenceSpline(const bool &coherence, const float &threshold, const float data[],
-                                      const float &t) const
-{
-    if (!coherence) {
-        return 1.f;
-    }
-    auto alpha = std::abs(data[0] + data[1] * t + data[2] * t * t + data[3] * t * t * t);
-    if (alpha < threshold) {
-        alpha = FLT_MIN;
-    } else {
-        float k = 1.0 / (1.0 - threshold + FLT_MIN);
-        float b = -k * threshold;
-        alpha = sqrt(k * alpha + b);
-    }
-    if (alpha > 1.f) {
-        alpha = 1.f;
-    }
-    return alpha;
-}
-
-void SeriesRenderer::addLinePoint(unsigned int &i, unsigned int &verticiesCount,
-                                  const float &x, const float &y, const float &c)
-{
-    if (m_vertices.size() < i + 6) {
-        return;
-    }
-    m_vertices[i + 0] = x;
-    m_vertices[i + 1] = y;
-
-    m_vertices[i + 2] = static_cast<GLfloat>(m_source->color().redF());
-    m_vertices[i + 3] = static_cast<GLfloat>(m_source->color().greenF());
-    m_vertices[i + 4] = static_cast<GLfloat>(m_source->color().blueF());
-    m_vertices[i + 5] = static_cast<GLfloat>(c);
-    verticiesCount ++;
-    i += 6;
-}
-
-void SeriesRenderer::addLineSegment(unsigned int &i, unsigned int &verticiesCount,
-                                    const float &fromX, const float &fromY,
-                                    const float &toX, const float &toY,
-                                    const float &fromC, const float &toC)
-{
-    addLinePoint(i, verticiesCount, fromX, fromY, fromC);
-    addLinePoint(i, verticiesCount, toX, toY, toC);
-}
-
 bool SeriesRenderer::ensureOpenGLBuffers(bool indexed)
 {
     if (!m_buffers.ensureCreated(indexed)) {
@@ -151,24 +117,6 @@ bool SeriesRenderer::ensureOpenGLBuffers(bool indexed)
     m_vertexArrayId = m_buffers.vertexArrayId();
     m_indexBufferId = m_buffers.indexBufferId();
     return true;
-}
-
-void SeriesRenderer::drawOpenGL2(unsigned int verticiesCount, GLenum mode)
-{
-    m_openGLFunctions->glLineWidth(m_weight * m_retinaScale);
-
-    m_openGLFunctions->glVertexAttribPointer(static_cast<GLuint>(m_positionAttribute), 2,
-                                             GL_FLOAT, GL_FALSE, LINE_VERTEX_SIZE * sizeof(GLfloat),
-                                             static_cast<const void *>(m_vertices.data()));
-    m_openGLFunctions->glVertexAttribPointer(static_cast<GLuint>(m_colorUniform), 4,
-                                             GL_FLOAT, GL_FALSE, LINE_VERTEX_SIZE * sizeof(GLfloat),
-                                             static_cast<const void *>(&m_vertices[2]));
-
-    m_openGLFunctions->glEnableVertexAttribArray(0);
-    m_openGLFunctions->glEnableVertexAttribArray(1);
-    m_openGLFunctions->glDrawArrays(mode, 0, verticiesCount);
-    m_openGLFunctions->glDisableVertexAttribArray(1);
-    m_openGLFunctions->glDisableVertexAttribArray(0);
 }
 
 Plot *SeriesRenderer::plot() const
@@ -190,7 +138,7 @@ void SeriesRenderer::render()
     Profiler p("SeriesRender");
 #endif
     std::lock_guard<std::mutex> guard(m_active);
-    if (!m_item || !m_source) {
+    if (!m_item || !m_source || !m_openGL33CoreFunctions) {
         return;
     }
 
@@ -207,7 +155,7 @@ void SeriesRenderer::render()
     );
 
     m_openGLFunctions->glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-    m_openGLFunctions->glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+    m_openGLFunctions->glClear(GL_COLOR_BUFFER_BIT);
     m_openGLFunctions->glEnable(GL_BLEND);
     m_openGLFunctions->glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 

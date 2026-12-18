@@ -34,20 +34,13 @@ SpectrogramSeriesRenderer::SpectrogramSeriesRenderer() : FrequencyBasedSeriesRen
 
 void SpectrogramSeriesRenderer::init()
 {
-    m_program.addShaderFromSourceFile(QOpenGLShader::Vertex,
-                                      m_openGL33CoreFunctions ? ":/spectrogram.vert" : ":/opengl2/logx.vert");
-    m_program.addShaderFromSourceFile(QOpenGLShader::Fragment,
-                                      m_openGL33CoreFunctions ? ":/spectrogram.frag" : ":/opengl2/color.frag");
+    m_program.addShaderFromSourceFile(QOpenGLShader::Vertex, ":/spectrogram.vert");
+    m_program.addShaderFromSourceFile(QOpenGLShader::Fragment, ":/spectrogram.frag");
 
     if (!m_program.link()) {
         emit Notifier::getInstance()->newMessage("SpectrogramSeriesRenderer", m_program.log());
     }
     m_matrixUniform = m_program.uniformLocation("matrix");
-
-    if (!m_openGL33CoreFunctions) {
-        m_positionAttribute = m_program.attributeLocation("position");
-        m_colorUniform  = m_program.attributeLocation("color");
-    }
 }
 void SpectrogramSeriesRenderer::synchronize(QQuickFramebufferObject *item)
 {
@@ -238,47 +231,32 @@ void SpectrogramSeriesRenderer::renderSeries()
 
     m_program.setUniformValue(m_matrixUniform, m_matrix);
 
-    if (m_openGL33CoreFunctions) {
-        if (!ensureOpenGLBuffers(true)) {
-            return;
-        }
-
-        m_openGL33CoreFunctions->glBindVertexArray(m_vertexArrayId);
-        m_openGL33CoreFunctions->glBindBuffer(GL_ARRAY_BUFFER, m_vertexBufferId);
-        m_openGL33CoreFunctions->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_indexBufferId);
-
-        if (m_refreshBuffers) {
-            m_openGL33CoreFunctions->glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(GLuint) * maxIndicesCount, nullptr,
-                                                  GL_DYNAMIC_DRAW);
-            m_openGL33CoreFunctions->glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat) * maxBufferSize, nullptr, GL_DYNAMIC_DRAW);
-            m_openGL33CoreFunctions->glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 6 * sizeof(GLfloat),
-                                                           reinterpret_cast<const void *>(0));
-            m_openGL33CoreFunctions->glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 6 * sizeof(GLfloat),
-                                                           reinterpret_cast<const void *>(2 * sizeof(GLfloat)));
-        }
-        m_openGL33CoreFunctions->glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, sizeof(GLuint) * indicesCount,
-                                                 m_indices.data());
-        m_openGL33CoreFunctions->glBufferSubData(GL_ARRAY_BUFFER, 0, 6 * sizeof(GLfloat) * verticiesCount, m_vertices.data());
-
-        m_openGL33CoreFunctions->glEnableVertexAttribArray(0);
-        m_openGL33CoreFunctions->glEnableVertexAttribArray(1);
-        m_openGL33CoreFunctions->glDrawElements(GL_TRIANGLE_STRIP, indicesCount, GL_UNSIGNED_INT, 0);
-        m_openGL33CoreFunctions->glDisableVertexAttribArray(1);
-        m_openGL33CoreFunctions->glDisableVertexAttribArray(0);
-
-        m_refreshBuffers = false;
-    } else {
-        m_openGLFunctions->glVertexAttribPointer(static_cast<GLuint>(m_positionAttribute), 2,
-                                                 GL_FLOAT, GL_FALSE, LINE_VERTEX_SIZE * sizeof(GLfloat),
-                                                 static_cast<const void *>(m_vertices.data()));
-        m_openGLFunctions->glVertexAttribPointer(static_cast<GLuint>(m_colorUniform), 4,
-                                                 GL_FLOAT, GL_FALSE, LINE_VERTEX_SIZE * sizeof(GLfloat),
-                                                 static_cast<const void *>(&m_vertices[2]));
-
-        m_openGLFunctions->glEnableVertexAttribArray(0);
-        m_openGLFunctions->glEnableVertexAttribArray(1);
-        m_openGLFunctions->glDrawElements(GL_TRIANGLE_STRIP, indicesCount, GL_UNSIGNED_INT, m_indices.data());
-        m_openGLFunctions->glDisableVertexAttribArray(1);
-        m_openGLFunctions->glDisableVertexAttribArray(0);
+    if (!ensureOpenGLBuffers(true)) {
+        return;
     }
+
+    m_openGL33CoreFunctions->glBindVertexArray(m_vertexArrayId);
+    m_openGL33CoreFunctions->glBindBuffer(GL_ARRAY_BUFFER, m_vertexBufferId);
+    m_openGL33CoreFunctions->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_indexBufferId);
+
+    if (m_refreshBuffers) {
+        m_openGL33CoreFunctions->glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(GLuint) * maxIndicesCount, nullptr,
+                                              GL_DYNAMIC_DRAW);
+        m_openGL33CoreFunctions->glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat) * maxBufferSize, nullptr, GL_DYNAMIC_DRAW);
+        m_openGL33CoreFunctions->glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 6 * sizeof(GLfloat),
+                                                       reinterpret_cast<const void *>(0));
+        m_openGL33CoreFunctions->glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 6 * sizeof(GLfloat),
+                                                       reinterpret_cast<const void *>(2 * sizeof(GLfloat)));
+    }
+    m_openGL33CoreFunctions->glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, sizeof(GLuint) * indicesCount,
+                                             m_indices.data());
+    m_openGL33CoreFunctions->glBufferSubData(GL_ARRAY_BUFFER, 0, 6 * sizeof(GLfloat) * verticiesCount, m_vertices.data());
+
+    m_openGL33CoreFunctions->glEnableVertexAttribArray(0);
+    m_openGL33CoreFunctions->glEnableVertexAttribArray(1);
+    m_openGL33CoreFunctions->glDrawElements(GL_TRIANGLE_STRIP, indicesCount, GL_UNSIGNED_INT, 0);
+    m_openGL33CoreFunctions->glDisableVertexAttribArray(1);
+    m_openGL33CoreFunctions->glDisableVertexAttribArray(0);
+
+    m_refreshBuffers = false;
 }

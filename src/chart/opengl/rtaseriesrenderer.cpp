@@ -25,33 +25,19 @@ using namespace Chart;
 RTASeriesRenderer::RTASeriesRenderer() : FrequencyBasedSeriesRenderer(),
     m_showPeaks(false), m_inited(false), m_pointsPerOctave(0),
     m_mode(Chart::RTAPlot::Mode::Line),
-    m_scale(Chart::RTAPlot::Scale::DBfs),
-    m_vertexShader(nullptr),
-    m_geometryShader(nullptr),
-    m_fragmentShader(nullptr)
+    m_scale(Chart::RTAPlot::Scale::DBfs)
 {
 }
 
-RTASeriesRenderer::~RTASeriesRenderer()
-{
-    delete m_vertexShader;
-    delete m_geometryShader;
-    delete m_fragmentShader;
-}
 void RTASeriesRenderer::init()
 {
-    if (m_openGL33CoreFunctions) {
-        m_vertexShader   = new QOpenGLShader(QOpenGLShader::Vertex);
-        m_geometryShader = new QOpenGLShader(QOpenGLShader::Geometry);
-        m_fragmentShader = new QOpenGLShader(QOpenGLShader::Fragment);
+    m_vertexShader   = std::make_unique<QOpenGLShader>(QOpenGLShader::Vertex);
+    m_geometryShader = std::make_unique<QOpenGLShader>(QOpenGLShader::Geometry);
+    m_fragmentShader = std::make_unique<QOpenGLShader>(QOpenGLShader::Fragment);
 
-        m_vertexShader->compileSourceFile(":/logx.vert");
-        m_geometryShader->compileSourceFile(":/line.geom");
-        m_fragmentShader->compileSourceFile(":/color.frag");
-    } else {
-        m_program.addShaderFromSourceFile(QOpenGLShader::Vertex, ":/opengl2/logx.vert");
-        m_program.addShaderFromSourceFile(QOpenGLShader::Fragment, ":/opengl2/color.frag");
-    }
+    m_vertexShader->compileSourceFile(":/logx.vert");
+    m_geometryShader->compileSourceFile(":/line.geom");
+    m_fragmentShader->compileSourceFile(":/color.frag");
 
     m_inited = true;
     initShaders();
@@ -62,30 +48,22 @@ void RTASeriesRenderer::initShaders()
         return;
     }
 
-    if (m_openGL33CoreFunctions) {
-        m_program.removeAllShaders();
-        m_program.addShader(m_vertexShader);
-        m_program.addShader(m_fragmentShader);
-        if (m_mode != Chart::RTAPlot::Mode::Bars) {
-            m_program.addShader(m_geometryShader);
-        }
+    m_program.removeAllShaders();
+    m_program.addShader(m_vertexShader.get());
+    m_program.addShader(m_fragmentShader.get());
+    if (m_mode != Chart::RTAPlot::Mode::Bars) {
+        m_program.addShader(m_geometryShader.get());
     }
 
     if (!m_program.link()) {
         emit Notifier::getInstance()->newMessage("RTASeriesRenderer", m_program.log());
     }
 
-    if (m_openGL33CoreFunctions) {
-        m_colorUniform  = m_program.uniformLocation("m_color");
-        m_matrixUniform = m_program.uniformLocation("matrix");
-        if (m_mode != Chart::RTAPlot::Mode::Bars) {
-            m_widthUniform  = m_program.uniformLocation("width");
-            m_screenUniform = m_program.uniformLocation("screen");
-        }
-    } else {
-        m_positionAttribute = m_program.attributeLocation("position");
-        m_colorUniform  = m_program.attributeLocation("color");
-        m_matrixUniform = m_program.uniformLocation("matrix");
+    m_colorUniform  = m_program.uniformLocation("m_color");
+    m_matrixUniform = m_program.uniformLocation("matrix");
+    if (m_mode != Chart::RTAPlot::Mode::Bars) {
+        m_widthUniform  = m_program.uniformLocation("width");
+        m_screenUniform = m_program.uniformLocation("screen");
     }
 }
 void RTASeriesRenderer::synchronize(QQuickFramebufferObject *item)
@@ -148,8 +126,8 @@ void RTASeriesRenderer::renderSeries()
 }
 void RTASeriesRenderer::renderLine()
 {
-    unsigned int maxBufferSize = m_source->frequencyDomainSize() * (m_openGL33CoreFunctions ? 2 : VERTEX_PER_SEGMENT * LINE_VERTEX_SIZE);
     unsigned int count = m_source->frequencyDomainSize();
+    unsigned int maxBufferSize = count * 2;
     if (m_vertices.size() != maxBufferSize) {
         m_vertices.resize(maxBufferSize);
         m_refreshBuffers = true;
@@ -166,41 +144,21 @@ void RTASeriesRenderer::renderLine()
     }
 
     Math::EqualLoudnessContour elc;
-    if (m_openGL33CoreFunctions) {
-        for (unsigned int i = 0, j = 0; i < count; ++i, j += 2) {
-            auto value = 20 * log10f(m_source->module(i)) + offset;
-            if (m_scale == RTAPlot::Scale::Phon) {
-                value = elc.phone(m_source->frequency(i), value + LEVEL_NORMALIZATION) - LEVEL_NORMALIZATION;
-            }
-
-            m_vertices[j] = m_source->frequency(i);
-            m_vertices[j + 1] = value;
+    for (unsigned int i = 0, j = 0; i < count; ++i, j += 2) {
+        auto value = 20 * log10f(m_source->module(i)) + offset;
+        if (m_scale == RTAPlot::Scale::Phon) {
+            value = elc.phone(m_source->frequency(i), value + LEVEL_NORMALIZATION) - LEVEL_NORMALIZATION;
         }
 
-        drawVertices(count, GL_LINE_STRIP);
-    } else {
-        unsigned int j = 0, i, verticiesCount = 0;
-        for (i = 0; i < m_source->frequencyDomainSize() - 1; ++i) {
-
-            auto value1 = 20 * log10f(m_source->module(i)) + offset;
-            auto value2 = 20 * log10f(m_source->module(i)) + offset;
-            if (m_scale == RTAPlot::Scale::Phon) {
-                value1 = elc.phone(m_source->frequency(i    ), value1 + LEVEL_NORMALIZATION) - LEVEL_NORMALIZATION;
-                value2 = elc.phone(m_source->frequency(i + 1), value2 + LEVEL_NORMALIZATION) - LEVEL_NORMALIZATION;
-            }
-            addLineSegment(j, verticiesCount,
-                           m_source->frequency(i), value1,
-                           m_source->frequency(i + 1), value2,
-                           1, 1
-                          );
-        }
-        drawOpenGL2(verticiesCount);
+        m_vertices[j] = m_source->frequency(i);
+        m_vertices[j + 1] = value;
     }
+
+    drawVertices(count, GL_LINE_STRIP);
 }
 void RTASeriesRenderer::renderPPOLine()
 {
-    unsigned int maxBufferSize = 12 * m_pointsPerOctave * (m_openGL33CoreFunctions ? 2 : VERTEX_PER_SEGMENT *
-                                                           LINE_VERTEX_SIZE);
+    unsigned int maxBufferSize = 12 * m_pointsPerOctave * 2;
     if (m_vertices.size() != maxBufferSize) {
         m_vertices.resize(maxBufferSize);
         m_refreshBuffers = true;
@@ -234,33 +192,24 @@ void RTASeriesRenderer::renderPPOLine()
             value = elc.phone(frequencyPoint, value + LEVEL_NORMALIZATION) - LEVEL_NORMALIZATION;
         }
 
-        if (m_openGL33CoreFunctions) {
-            if (i + 2 > maxBufferSize) {
-                return;
-            }
-            m_vertices[i] = frequencyPoint;
-            m_vertices[i + 1] = value;
-            i += 2;
-            verticiesCount++;
-        } else {
-            addLinePoint(i, verticiesCount, frequencyPoint, value, 1);
+        if (i + 2 > maxBufferSize) {
+            value = 0;
+            return;
         }
+        m_vertices[i] = frequencyPoint;
+        m_vertices[i + 1] = value;
+        i += 2;
+        verticiesCount++;
 
         value = 0;
     };
     iterate(m_pointsPerOctave, accumalte, collected);
 
-    if (m_openGL33CoreFunctions) {
-        drawVertices(verticiesCount, GL_LINE_STRIP);
-    } else {
-        drawOpenGL2(verticiesCount, GL_LINE_STRIP);
-    }
+    drawVertices(verticiesCount, GL_LINE_STRIP);
 }
 void RTASeriesRenderer::renderBars()
 {
-    unsigned int maxBufferSize = (m_pointsPerOctave ? m_pointsPerOctave * 12 : m_source->frequencyDomainSize()) *
-                                 12 *
-                                 (m_openGL33CoreFunctions ? 2 : LINE_VERTEX_SIZE);
+    unsigned int maxBufferSize = (m_pointsPerOctave ? m_pointsPerOctave * 12 : m_source->frequencyDomainSize()) * 24;
 
     if (m_vertices.size() != maxBufferSize) {
         m_vertices.resize(maxBufferSize);
@@ -311,72 +260,52 @@ void RTASeriesRenderer::renderBars()
             shiftedStart = start;
             shiftedEnd = end;
         }
-        if (m_openGL33CoreFunctions) {
-            if (i + 24 > maxBufferSize) {
-                return;
-            }
-            m_vertices[i + 0] = shiftedStart;
-            m_vertices[i + 1] = value;
-            m_vertices[i + 2] = shiftedStart;
-            m_vertices[i + 3] = m_yMin;
-            m_vertices[i + 4] = shiftedEnd;
-            m_vertices[i + 5] = value;
+        if (i + 24 > maxBufferSize) {
+            value = 0;
+            peak = 0;
+            return;
+        }
+        m_vertices[i + 0] = shiftedStart;
+        m_vertices[i + 1] = value;
+        m_vertices[i + 2] = shiftedStart;
+        m_vertices[i + 3] = m_yMin;
+        m_vertices[i + 4] = shiftedEnd;
+        m_vertices[i + 5] = value;
 
-            m_vertices[i + 6] = shiftedEnd;
-            m_vertices[i + 7] = value;
-            m_vertices[i + 8] = shiftedEnd;
-            m_vertices[i + 9] = m_yMin;
-            m_vertices[i + 10] = shiftedStart;
-            m_vertices[i + 11] = m_yMin;
+        m_vertices[i + 6] = shiftedEnd;
+        m_vertices[i + 7] = value;
+        m_vertices[i + 8] = shiftedEnd;
+        m_vertices[i + 9] = m_yMin;
+        m_vertices[i + 10] = shiftedStart;
+        m_vertices[i + 11] = m_yMin;
 
-            if (m_showPeaks) {
-                m_vertices[i + 12] = shiftedStart;
-                m_vertices[i + 13] = peak + 1;
-                m_vertices[i + 14] = shiftedStart;
-                m_vertices[i + 15] = peak;
-                m_vertices[i + 16] = shiftedEnd;
-                m_vertices[i + 17] = peak + 1;
+        if (m_showPeaks) {
+            m_vertices[i + 12] = shiftedStart;
+            m_vertices[i + 13] = peak + 1;
+            m_vertices[i + 14] = shiftedStart;
+            m_vertices[i + 15] = peak;
+            m_vertices[i + 16] = shiftedEnd;
+            m_vertices[i + 17] = peak + 1;
 
-                m_vertices[i + 18] = shiftedEnd;
-                m_vertices[i + 19] = peak + 1;
-                m_vertices[i + 20] = shiftedEnd;
-                m_vertices[i + 21] = peak;
-                m_vertices[i + 22] = shiftedStart;
-                m_vertices[i + 23] = peak;
+            m_vertices[i + 18] = shiftedEnd;
+            m_vertices[i + 19] = peak + 1;
+            m_vertices[i + 20] = shiftedEnd;
+            m_vertices[i + 21] = peak;
+            m_vertices[i + 22] = shiftedStart;
+            m_vertices[i + 23] = peak;
 
-                i += 24;
-                verticesCollected += 12;
-            } else {
-                i += 12;
-                verticesCollected += 6;
-            }
+            i += 24;
+            verticesCollected += 12;
         } else {
-            addLinePoint(i, verticesCollected, shiftedStart, value);
-            addLinePoint(i, verticesCollected, shiftedStart, m_yMin);
-            addLinePoint(i, verticesCollected, shiftedEnd, value);
-            addLinePoint(i, verticesCollected, shiftedEnd, value);
-            addLinePoint(i, verticesCollected, shiftedEnd, m_yMin);
-            addLinePoint(i, verticesCollected, shiftedStart, m_yMin);
-
-            if (m_showPeaks) {
-                addLinePoint(i, verticesCollected, shiftedStart, peak + 1);
-                addLinePoint(i, verticesCollected, shiftedStart, peak);
-                addLinePoint(i, verticesCollected, shiftedEnd, peak + 1);
-                addLinePoint(i, verticesCollected, shiftedEnd, peak + 1);
-                addLinePoint(i, verticesCollected, shiftedEnd, peak);
-                addLinePoint(i, verticesCollected, shiftedStart, peak);
-            }
+            i += 12;
+            verticesCollected += 6;
         }
         value = 0;
         peak = 0;
     };
 
     iterate(m_pointsPerOctave, accumalte, collected);
-    if (m_openGL33CoreFunctions) {
-        drawVertices(verticesCollected, GL_TRIANGLES);
-    } else {
-        drawOpenGL2(verticesCollected, GL_TRIANGLES);
-    }
+    drawVertices(verticesCollected, GL_TRIANGLES);
 }
 void RTASeriesRenderer::drawVertices(const GLsizei &count, const GLenum &mode)
 {
@@ -401,9 +330,8 @@ void RTASeriesRenderer::drawVertices(const GLsizei &count, const GLenum &mode)
 }
 void RTASeriesRenderer::renderLines()
 {
-    unsigned int maxBufferSize = m_source->frequencyDomainSize() *
-                                 (m_openGL33CoreFunctions ? 4 : 2 * VERTEX_PER_SEGMENT * LINE_VERTEX_SIZE);
     unsigned int count = m_source->frequencyDomainSize();
+    unsigned int maxBufferSize = count * 4;
     if (m_vertices.size() != maxBufferSize) {
         m_vertices.resize(maxBufferSize);
         m_refreshBuffers = true;
@@ -421,61 +349,30 @@ void RTASeriesRenderer::renderLines()
         break;
     }
 
-    if (m_openGL33CoreFunctions) {
-        for (unsigned int i = 0, j = 0; i < count; ++i, j += 4) {
+    for (unsigned int i = 0, j = 0; i < count; ++i, j += 4) {
 
-            auto value = 20 * log10f(m_source->module(i)) + offset;
+        auto value = 20 * log10f(m_source->module(i)) + offset;
+        if (m_scale == RTAPlot::Scale::Phon) {
+            value = elc.phone(m_source->frequency(i), value + LEVEL_NORMALIZATION) - LEVEL_NORMALIZATION;
+        }
+
+        m_vertices[j + 0] = m_source->frequency(i);
+        m_vertices[j + 1] = m_yMin;
+        m_vertices[j + 2] = m_source->frequency(i);
+        m_vertices[j + 3] = value;
+    }
+    drawVertices(count * 2, GL_LINES);
+
+    if (m_showPeaks) {
+        for (unsigned int i = 0, j = 0; i < count; ++i, j += 4) {
+            auto peak = 10 * log10f(m_source->peakSquared(i)) + offset;
             if (m_scale == RTAPlot::Scale::Phon) {
-                value = elc.phone(m_source->frequency(i), value + LEVEL_NORMALIZATION) - LEVEL_NORMALIZATION;
+                peak = elc.phone(m_source->frequency(i), peak + LEVEL_NORMALIZATION) - LEVEL_NORMALIZATION;
             }
 
-            m_vertices[j + 0] = m_source->frequency(i);
-            m_vertices[j + 1] = m_yMin;
-            m_vertices[j + 2] = m_source->frequency(i);
-            m_vertices[j + 3] = value;
+            m_vertices[j + 1] = peak;
+            m_vertices[j + 3] = peak + 1;
         }
         drawVertices(count * 2, GL_LINES);
-
-        if (m_showPeaks) {
-            for (unsigned int i = 0, j = 0; i < count; ++i, j += 4) {
-                auto peak = 10 * log10f(m_source->peakSquared(i)) + offset;
-                if (m_scale == RTAPlot::Scale::Phon) {
-                    peak = elc.phone(m_source->frequency(i), peak + LEVEL_NORMALIZATION) - LEVEL_NORMALIZATION;
-                }
-
-                m_vertices[j + 1] = peak;
-                m_vertices[j + 3] = peak + 1;
-            }
-            drawVertices(count * 2, GL_LINES);
-        }
-    } else {
-        unsigned int verticiesCount = 0, j = 0;
-        float peak;
-        for (unsigned int i = 0; i < m_source->frequencyDomainSize(); ++i) {
-
-            auto value = 20 * log10f(m_source->module(i)) + offset;
-            if (m_scale == RTAPlot::Scale::Phon) {
-                value = elc.phone(m_source->frequency(i), value + LEVEL_NORMALIZATION) - LEVEL_NORMALIZATION;
-            }
-
-            addLineSegment(j, verticiesCount,
-                           m_source->frequency(i), m_yMin,
-                           m_source->frequency(i), value,
-                           1, 1
-                          );
-
-            if (m_showPeaks) {
-                peak = 10 * log10f(m_source->peakSquared(i)) + offset;
-                if (m_scale == RTAPlot::Scale::Phon) {
-                    peak = elc.phone(m_source->frequency(i), peak + LEVEL_NORMALIZATION) - LEVEL_NORMALIZATION;
-                }
-                addLineSegment(j, verticiesCount,
-                               m_source->frequency(i), peak,
-                               m_source->frequency(i), peak + 1,
-                               1, 1
-                              );
-            }
-        }
-        drawOpenGL2(verticiesCount);
     }
 }

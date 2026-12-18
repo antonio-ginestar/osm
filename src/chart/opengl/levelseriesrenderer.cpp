@@ -28,29 +28,17 @@ LevelSeriesRenderer::LevelSeriesRenderer(): XYSeriesRenderer(false, false), m_ti
 
 void LevelSeriesRenderer::init()
 {
-
-    if (m_openGL33CoreFunctions) {
-        m_program.addShaderFromSourceFile(QOpenGLShader::Vertex, ":/pos.vert");
-        m_program.addShaderFromSourceFile(QOpenGLShader::Geometry, ":/line.geom");
-        m_program.addShaderFromSourceFile(QOpenGLShader::Fragment, ":/color.frag");
-    } else {
-        m_program.addShaderFromSourceFile(QOpenGLShader::Vertex, ":/opengl2/point.vert");
-        m_program.addShaderFromSourceFile(QOpenGLShader::Fragment, ":/opengl2/color.frag");
-    }
+    m_program.addShaderFromSourceFile(QOpenGLShader::Vertex, ":/pos.vert");
+    m_program.addShaderFromSourceFile(QOpenGLShader::Geometry, ":/line.geom");
+    m_program.addShaderFromSourceFile(QOpenGLShader::Fragment, ":/color.frag");
     if (!m_program.link()) {
         emit Notifier::getInstance()->newMessage("LevelSeriesRenderer", m_program.log());
     }
 
-    if (m_openGL33CoreFunctions) {
-        m_colorUniform  = m_program.uniformLocation("m_color");
-        m_matrixUniform = m_program.uniformLocation("matrix");
-        m_widthUniform  = m_program.uniformLocation("width");
-        m_screenUniform = m_program.uniformLocation("screen");
-    } else {
-        m_positionAttribute = m_program.attributeLocation("position");
-        m_colorUniform  = m_program.attributeLocation("color");
-        m_matrixUniform = m_program.uniformLocation("matrix");
-    }
+    m_colorUniform  = m_program.uniformLocation("m_color");
+    m_matrixUniform = m_program.uniformLocation("matrix");
+    m_widthUniform  = m_program.uniformLocation("width");
+    m_screenUniform = m_program.uniformLocation("screen");
 }
 
 
@@ -121,9 +109,7 @@ void LevelSeriesRenderer::renderSeries()
         m_history.pop_front();
     }
 
-    unsigned int maxBufferSize =
-        MAX_HISTORY_SIZE * (m_openGL33CoreFunctions ? 4 : VERTEX_PER_SEGMENT * LINE_VERTEX_SIZE),
-        verticiesCount = 0;
+    unsigned int maxBufferSize = MAX_HISTORY_SIZE * 2, verticiesCount = 0;
 
     if (m_vertices.size() != maxBufferSize) {
         m_vertices.resize(maxBufferSize);
@@ -131,56 +117,39 @@ void LevelSeriesRenderer::renderSeries()
     }
 
     float time = 0, level = 0;
-    unsigned int j = 0, i = 0;
-    timePoint lastPoint = {0, 0};
+    unsigned int j = 0;
 
     for (auto point = m_history.crbegin(); point != m_history.crend(); ++point) {
         time -= point->time;
         level = point->value;
-        ++i;
 
-        if (m_openGL33CoreFunctions) {
-            m_vertices[j] = time;
-            m_vertices[j + 1] = level;
-            verticiesCount += 1;
-            j += 2;
-        } else {
-            if (lastPoint.time < 0) {
-                addLineSegment(j, verticiesCount,
-                               lastPoint.time, lastPoint.value,
-                               time, level,
-                               1, 1);
-            }
-            lastPoint.time = time;
-            lastPoint.value = level;
-        }
+        m_vertices[j] = time;
+        m_vertices[j + 1] = level;
+        verticiesCount += 1;
+        j += 2;
     }
 
     m_program.setUniformValue(m_matrixUniform, m_matrix);
     m_program.setUniformValue(m_screenUniform, m_width, m_height);
     m_program.setUniformValue(m_widthUniform, m_weight * m_retinaScale);
 
-    if (m_openGL33CoreFunctions) {
-        if (!ensureOpenGLBuffers()) {
-            return;
-        }
-        m_openGL33CoreFunctions->glBindVertexArray(m_vertexArrayId);
-        m_openGL33CoreFunctions->glBindBuffer(GL_ARRAY_BUFFER, m_vertexBufferId);
-        if (m_refreshBuffers) {
-            m_openGL33CoreFunctions->glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat) * maxBufferSize, nullptr, GL_DYNAMIC_DRAW);
-            m_openGL33CoreFunctions->glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(GLfloat),
-                                                           reinterpret_cast<const void *>(0));
-        }
-        m_openGL33CoreFunctions->glBufferSubData(GL_ARRAY_BUFFER, 0, 2 * sizeof(GLfloat) * verticiesCount, m_vertices.data());
-
-        m_openGL33CoreFunctions->glEnableVertexAttribArray(0);
-        m_openGL33CoreFunctions->glDrawArrays(GL_LINE_STRIP, 0, verticiesCount);
-        m_openGL33CoreFunctions->glDisableVertexAttribArray(0);
-
-        m_refreshBuffers = false;
-    } else {
-        drawOpenGL2(verticiesCount);
+    if (!ensureOpenGLBuffers()) {
+        return;
     }
+    m_openGL33CoreFunctions->glBindVertexArray(m_vertexArrayId);
+    m_openGL33CoreFunctions->glBindBuffer(GL_ARRAY_BUFFER, m_vertexBufferId);
+    if (m_refreshBuffers) {
+        m_openGL33CoreFunctions->glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat) * maxBufferSize, nullptr, GL_DYNAMIC_DRAW);
+        m_openGL33CoreFunctions->glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(GLfloat),
+                                                       reinterpret_cast<const void *>(0));
+    }
+    m_openGL33CoreFunctions->glBufferSubData(GL_ARRAY_BUFFER, 0, 2 * sizeof(GLfloat) * verticiesCount, m_vertices.data());
+
+    m_openGL33CoreFunctions->glEnableVertexAttribArray(0);
+    m_openGL33CoreFunctions->glDrawArrays(GL_LINE_STRIP, 0, verticiesCount);
+    m_openGL33CoreFunctions->glDisableVertexAttribArray(0);
+
+    m_refreshBuffers = false;
 }
 
 } // namespace chart

@@ -18,6 +18,7 @@
 #ifndef RTASERIES_H
 #define RTASERIES_H
 
+#include <memory>
 #include <QQuickFramebufferObject>
 #include <QOpenGLShaderProgram>
 
@@ -30,7 +31,7 @@ class RTASeriesRenderer : public FrequencyBasedSeriesRenderer
 {
 public:
     explicit RTASeriesRenderer();
-    ~RTASeriesRenderer();
+    ~RTASeriesRenderer() override = default;
     void init() override;
     void renderSeries() override;
     void synchronize(QQuickFramebufferObject *item) override;
@@ -53,7 +54,7 @@ private:
     RTAPlot::Scale m_scale;
     static constexpr float absolute_scale_offset = 140.f;
 
-    QOpenGLShader *m_vertexShader, *m_geometryShader, *m_fragmentShader;
+    std::unique_ptr<QOpenGLShader> m_vertexShader, m_geometryShader, m_fragmentShader;
 };
 }
 #endif // RTASERIES_H

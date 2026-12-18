@@ -29,31 +29,20 @@ MagnitudeSeriesRenderer::MagnitudeSeriesRenderer() : FrequencyBasedSeriesRendere
 }
 void MagnitudeSeriesRenderer::init()
 {
-    if (m_openGL33CoreFunctions) {
-        m_program.addShaderFromSourceFile(QOpenGLShader::Vertex, ":/magnitude.vert");
-        m_program.addShaderFromSourceFile(QOpenGLShader::Geometry, ":/magnitude.geom");
-        m_program.addShaderFromSourceFile(QOpenGLShader::Fragment, ":/magnitude.frag");
-    } else {
-        m_program.addShaderFromSourceFile(QOpenGLShader::Vertex, ":/opengl2/logx.vert");
-        m_program.addShaderFromSourceFile(QOpenGLShader::Fragment, ":/opengl2/color.frag");
-    }
+    m_program.addShaderFromSourceFile(QOpenGLShader::Vertex, ":/magnitude.vert");
+    m_program.addShaderFromSourceFile(QOpenGLShader::Geometry, ":/magnitude.geom");
+    m_program.addShaderFromSourceFile(QOpenGLShader::Fragment, ":/magnitude.frag");
     if (!m_program.link()) {
         emit Notifier::getInstance()->newMessage("MagnitudeSeriesRenderer", m_program.log());
     }
 
-    if (m_openGL33CoreFunctions) {
-        m_widthUniform  = m_program.uniformLocation("width");
-        m_colorUniform  = m_program.uniformLocation("m_color");
-        m_matrixUniform = m_program.uniformLocation("matrix");
-        m_minmaxUniform = m_program.uniformLocation("minmax");
-        m_screenUniform = m_program.uniformLocation("screen");
-        m_coherenceThresholdU = m_program.uniformLocation("coherenceThreshold");
-        m_coherenceAlpha      = m_program.uniformLocation("coherenceAlpha");
-    } else {
-        m_positionAttribute = m_program.attributeLocation("position");
-        m_colorUniform  = m_program.attributeLocation("color");
-        m_matrixUniform = m_program.uniformLocation("matrix");
-    }
+    m_widthUniform  = m_program.uniformLocation("width");
+    m_colorUniform  = m_program.uniformLocation("m_color");
+    m_matrixUniform = m_program.uniformLocation("matrix");
+    m_minmaxUniform = m_program.uniformLocation("minmax");
+    m_screenUniform = m_program.uniformLocation("screen");
+    m_coherenceThresholdU = m_program.uniformLocation("coherenceThreshold");
+    m_coherenceAlpha      = m_program.uniformLocation("coherenceAlpha");
 }
 void MagnitudeSeriesRenderer::synchronize(QQuickFramebufferObject *item)
 {
@@ -73,8 +62,7 @@ void MagnitudeSeriesRenderer::renderSeries()
     if (!m_source->active() || !m_source->frequencyDomainSize())
         return;
 
-    unsigned int maxBufferSize = m_pointsPerOctave * 12 * (m_openGL33CoreFunctions ? 12 : PPO_BUFFER_MUL), i = 0,
-                 verticiesCount = 0;
+    unsigned int maxBufferSize = m_pointsPerOctave * 12 * 12, i = 0, verticiesCount = 0;
     if (m_vertices.size() != maxBufferSize) {
         m_vertices.resize(maxBufferSize);
         m_refreshBuffers = true;
@@ -109,10 +97,7 @@ void MagnitudeSeriesRenderer::renderSeries()
         float fx1 = (logf(f1) + xadd) * xmul;
         float fx2 = (logf(f2) + xadd) * xmul;
 
-        if (m_openGL33CoreFunctions) {
-            if (i + 12 > maxBufferSize) {
-                return;
-            }
+        if (i + 12 <= maxBufferSize) {
             m_vertices[i + 0] = f1;
             m_vertices[i + 1] = f2;
             m_vertices[i + 2] = fx1;
@@ -121,24 +106,6 @@ void MagnitudeSeriesRenderer::renderSeries()
             std::memcpy(m_vertices.data() + i + 8,  c, 4 * 4);
             verticiesCount ++;
             i += 12;
-        } else {
-            auto points = std::min(MAX_LINE_SPLITF, std::abs(std::round(fx2 - fx1)));
-            float dt = 1.f / points;
-
-            for (float t = 0; t < 1.0;) {
-                auto x1 = f1 * std::pow(f2 / f1, t);
-                auto v1 = ac[0] + ac[1] * t + ac[2] * t * t + ac[3] * t * t * t;
-                auto c1 = coherenceSpline(m_coherence, m_coherenceThreshold, c, t);
-                t += dt;
-                auto x2 = f1 * std::pow(f2 / f1, t);
-                auto v2 = ac[0] + ac[1] * t + ac[2] * t * t + ac[3] * t * t * t;
-                auto c2 = coherenceSpline(m_coherence, m_coherenceThreshold, c, t);
-
-                addLineSegment(i, verticiesCount,
-                               x1, v1,
-                               x2, v2,
-                               c1, c2);
-            }
         }
         value = 0.f;
         coherence = 0.f;
@@ -147,42 +114,37 @@ void MagnitudeSeriesRenderer::renderSeries()
     iterateForSpline<float, float>(m_pointsPerOctave, &value, &coherence, accumulate, collected);
 
     setUniforms();
-    if (m_openGL33CoreFunctions) {
-        m_program.setUniformValue(m_coherenceThresholdU, m_coherenceThreshold);
-        m_program.setUniformValue(m_coherenceAlpha, m_coherence);
+    m_program.setUniformValue(m_coherenceThresholdU, m_coherenceThreshold);
+    m_program.setUniformValue(m_coherenceAlpha, m_coherence);
 
-        if (!ensureOpenGLBuffers()) {
-            return;
-        }
-
-        m_openGL33CoreFunctions->glBindVertexArray(m_vertexArrayId);
-        m_openGLFunctions->glBindBuffer(GL_ARRAY_BUFFER, m_vertexBufferId);
-
-        if (m_refreshBuffers) {
-            m_openGLFunctions->glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat) * maxBufferSize, nullptr, GL_DYNAMIC_DRAW);
-            m_openGLFunctions->glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 12 * sizeof(GLfloat),
-                                                     reinterpret_cast<const void *>(0));
-            m_openGLFunctions->glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 12 * sizeof(GLfloat),
-                                                     reinterpret_cast<const void *>(2 * sizeof(GLfloat)));
-            m_openGLFunctions->glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, 12 * sizeof(GLfloat),
-                                                     reinterpret_cast<const void *>(4 * sizeof(GLfloat)));
-            m_openGLFunctions->glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, 12 * sizeof(GLfloat),
-                                                     reinterpret_cast<const void *>(8 * sizeof(GLfloat)));
-        }
-        m_openGLFunctions->glBufferSubData(GL_ARRAY_BUFFER, 0, 12 * sizeof(GLfloat) * verticiesCount, m_vertices.data());
-
-        m_openGLFunctions->glEnableVertexAttribArray(0);
-        m_openGLFunctions->glEnableVertexAttribArray(1);
-        m_openGLFunctions->glEnableVertexAttribArray(2);
-        m_openGLFunctions->glEnableVertexAttribArray(3);
-        m_openGLFunctions->glDrawArrays(GL_POINTS, 0, verticiesCount);
-        m_openGLFunctions->glDisableVertexAttribArray(3);
-        m_openGLFunctions->glDisableVertexAttribArray(2);
-        m_openGLFunctions->glDisableVertexAttribArray(1);
-        m_openGLFunctions->glDisableVertexAttribArray(0);
-        m_refreshBuffers = false;
-    } else {
-        drawOpenGL2(verticiesCount);
+    if (!ensureOpenGLBuffers()) {
+        return;
     }
 
+    m_openGL33CoreFunctions->glBindVertexArray(m_vertexArrayId);
+    m_openGLFunctions->glBindBuffer(GL_ARRAY_BUFFER, m_vertexBufferId);
+
+    if (m_refreshBuffers) {
+        m_openGLFunctions->glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat) * maxBufferSize, nullptr, GL_DYNAMIC_DRAW);
+        m_openGLFunctions->glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 12 * sizeof(GLfloat),
+                                                 reinterpret_cast<const void *>(0));
+        m_openGLFunctions->glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 12 * sizeof(GLfloat),
+                                                 reinterpret_cast<const void *>(2 * sizeof(GLfloat)));
+        m_openGLFunctions->glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, 12 * sizeof(GLfloat),
+                                                 reinterpret_cast<const void *>(4 * sizeof(GLfloat)));
+        m_openGLFunctions->glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, 12 * sizeof(GLfloat),
+                                                 reinterpret_cast<const void *>(8 * sizeof(GLfloat)));
+    }
+    m_openGLFunctions->glBufferSubData(GL_ARRAY_BUFFER, 0, 12 * sizeof(GLfloat) * verticiesCount, m_vertices.data());
+
+    m_openGLFunctions->glEnableVertexAttribArray(0);
+    m_openGLFunctions->glEnableVertexAttribArray(1);
+    m_openGLFunctions->glEnableVertexAttribArray(2);
+    m_openGLFunctions->glEnableVertexAttribArray(3);
+    m_openGLFunctions->glDrawArrays(GL_POINTS, 0, verticiesCount);
+    m_openGLFunctions->glDisableVertexAttribArray(3);
+    m_openGLFunctions->glDisableVertexAttribArray(2);
+    m_openGLFunctions->glDisableVertexAttribArray(1);
+    m_openGLFunctions->glDisableVertexAttribArray(0);
+    m_refreshBuffers = false;
 }

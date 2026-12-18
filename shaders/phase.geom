@@ -65,15 +65,19 @@ void main(void)
     );
 
     x = xs;
-    float dx = max((xe - xs) / 16, 1.); //not more that 40 steps, see max_vertices
-    do {
+    float dx = max((xe - xs) / 16., 1.);
+    for (int step = 0; step < 16 && x < xe; ++step) {
         p1 = spline(x, 0);
-        x += dx;
+        x = min(x + dx, xe);
         p2 = spline(x, p1.z);
         d = p2.xy - p1.xy;
         d.x *= kx;
         d.y *= ky;
-        d /= sqrt(d.x * d.x + d.y * d.y);
+        float len = length(d);
+        if (len < 1e-6) {
+            continue;
+        }
+        d /= len;
 
         n = d * width / 2.;
         n = r * n;
@@ -99,7 +103,7 @@ void main(void)
         EmitVertex();
 
         EndPrimitive();
-    } while (x <= xe);
+    }
 }
 void setVertexData()
 {

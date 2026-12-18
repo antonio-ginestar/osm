@@ -27,26 +27,6 @@
 #include "abstract/source.h"
 #include "seriesbuffers.h"
 
-#if defined(QT_NO_OPENGL) || defined(QT_OPENGL_ES_2)
-struct QOpenGLFunctions_3_3_Core {
-    void initializeOpenGLFunctions() {}
-    void glGenBuffers(int, unsigned*) {}
-    void glGenVertexArrays(int, unsigned*) {}
-
-    void glBindVertexArray(unsigned) {}
-    void glBindBuffer(unsigned, unsigned) {}
-
-    void glBufferData(unsigned, unsigned, void*, unsigned) {}
-    void glVertexAttribPointer(unsigned, unsigned, unsigned, bool, unsigned, const void *) {}
-    void glBufferSubData(unsigned, unsigned, unsigned, void*) {}
-    void glDrawElements(unsigned, unsigned, unsigned, unsigned) {}
-
-    void glEnableVertexAttribArray(unsigned) {}
-    void glDrawArrays(unsigned, unsigned, unsigned) {}
-    void glDisableVertexAttribArray(unsigned) {}
-};
-#endif
-
 namespace Chart {
 class Plot;
 class SeriesRenderer : public QQuickFramebufferObject::Renderer
@@ -54,7 +34,7 @@ class SeriesRenderer : public QQuickFramebufferObject::Renderer
 public:
     explicit SeriesRenderer();
     virtual ~SeriesRenderer() override;
-    virtual void init() {};//TODO: = 0;
+    virtual void init() = 0;
     void render() override final;
     virtual void renderSeries() = 0;
 
@@ -66,14 +46,6 @@ public:
     void setOnDelete(const std::function<void ()> &newOnDelete);
 
 protected:
-    float coherenceSpline(const bool &coherence, const float &threshold, const float data[4], const float &t) const;
-    void addLinePoint(unsigned int &i, unsigned int &verticiesCount, const float &x, const float &y,
-                      const float &c = 1);
-    void addLineSegment(unsigned int &i, unsigned int &verticiesCount,
-                        const float &fromX, const float &fromY,
-                        const float &toX, const float &toY,
-                        const float &fromC, const float &toC);
-    void drawOpenGL2(unsigned int verticiesCount, GLenum mode = GL_LINES);
     bool ensureOpenGLBuffers(bool indexed = false);
 
     Plot *plot() const;
@@ -84,7 +56,7 @@ protected:
     QOpenGLFunctions *m_openGLFunctions;
     QOpenGLFunctions_3_3_Core *m_openGL33CoreFunctions = nullptr;
     GLfloat m_retinaScale;
-    int m_colorUniform, m_positionAttribute;
+    int m_colorUniform;
     GLsizei m_width, m_height;
     float m_weight;
     bool m_renderActive;
@@ -92,12 +64,6 @@ protected:
     bool m_refreshBuffers;
     unsigned int m_vertexBufferId, m_vertexArrayId, m_indexBufferId;
     std::vector<GLfloat> m_vertices;
-
-    static const unsigned int MAX_LINE_SPLIT = 40;
-    constexpr static const float MAX_LINE_SPLITF = static_cast<float>(MAX_LINE_SPLIT);
-    static const unsigned int LINE_VERTEX_SIZE = 6; // x,y + r,g,b,a
-    static const unsigned int VERTEX_PER_SEGMENT = 2;
-    constexpr static const unsigned int PPO_BUFFER_MUL = 13 * VERTEX_PER_SEGMENT * LINE_VERTEX_SIZE * MAX_LINE_SPLITF;
 
 private:
     SeriesBuffers m_buffers;

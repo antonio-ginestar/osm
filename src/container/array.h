@@ -18,29 +18,30 @@
 #ifndef ARRAY_H
 #define ARRAY_H
 
-#include <cmath>
-#include <mutex>
+#include <algorithm>
+#include <functional>
+#include <memory>
 #include <QtGlobal>
 
 namespace Container {
 template<typename T> class array
 {
-
 private:
-    T *m_data;
-    size_t m_size;
+    std::unique_ptr<T[]> m_data;
+    size_t m_size = 0;
 
 public:
-    array() : m_data(nullptr), m_size(0) {}
-    array(size_t size, T value) : m_data(nullptr), m_size(0)
+    array() = default;
+    array(size_t size, const T &value)
     {
         resize(size, value);
     }
 
-    ~array()
-    {
-        delete[] m_data;
-    }
+    array(const array &) = delete;
+    array &operator=(const array &) = delete;
+    array(array &&) noexcept = default;
+    array &operator=(array &&) noexcept = default;
+    ~array() = default;
 
     size_t size() const
     {
@@ -51,8 +52,7 @@ public:
     void resize(const size_t &size)
     {
         if (size != m_size) {
-            if (m_data) delete[] m_data;
-            m_data = new T[size];
+            m_data = size > 0 ? std::make_unique<T[]>(size) : nullptr;
             m_size = size;
         }
     }
@@ -67,15 +67,19 @@ public:
     //! fill array with given value
     void fill(const T &value)
     {
-        if (!m_data)
+        if (!m_data) {
             return;
-
-        for (size_t i = 0; i < m_size; ++i) {
-            m_data[i] = value;
         }
+        std::fill(m_data.get(), m_data.get() + m_size, value);
     }
 
-    T *pat(const unsigned int &i) const
+    T *pat(const unsigned int &i)
+    {
+        Q_ASSERT(i < m_size);
+        return &m_data[i];
+    }
+
+    const T *pat(const unsigned int &i) const
     {
         Q_ASSERT(i < m_size);
         return &m_data[i];
@@ -92,11 +96,11 @@ public:
         return m_data[i];
     }
 
-    void each(std::function<void(T *)> f)
+    void each(const std::function<void(T *)> &f)
     {
-        if (!m_data)
+        if (!m_data) {
             return;
-
+        }
         for (size_t i = 0; i < m_size; ++i) {
             f(&m_data[i]);
         }

@@ -69,7 +69,11 @@ void main(void)
         d = p2.xy - p1.xy;
         d.x *= kx;
         d.y *= ky;
-        d /= sqrt(d.x * d.x + d.y * d.y);
+        float len = length(d);
+        if (len < 1e-6) {
+            continue;
+        }
+        d /= len;
 
         n = d * width / 2.;
         n = r * n;
