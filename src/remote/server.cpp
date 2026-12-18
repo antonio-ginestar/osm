@@ -15,6 +15,10 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
+#include <QPointer>
+#include <mutex>
+#include <utility>
+#include <vector>
 #include "sourcelist.h"
 #include "generator.h"
 #include "meta/metabase.h"
@@ -32,7 +36,9 @@ Server::Server(std::shared_ptr<Generator> generator, QObject *parent) : QObject(
     m_timer.moveToThread(&m_networkThread);
     m_networkThread.setObjectName("NetworkServer");
 
-    connect(&m_networkThread, &QThread::started,  &m_network, &Network::startTCPServer);
+    connect(&m_networkThread, &QThread::started, &m_network, [this]() {
+        m_network.startTCPServer();
+    });
     connect(&m_networkThread, &QThread::finished, &m_network, &Network::stopTCPServer);
 
     m_timer.setInterval(TIMER_INTERVAL);
@@ -124,14 +130,13 @@ void Server::connectSourceList(SourceList *list, const Shared::Source &group)
 
 bool Server::generatorEnable() const
 {
-    return m_generatorEnable;
+    return m_generatorEnable.load(std::memory_order_relaxed);
 }
 
 void Server::setGeneratorEnable(bool newGeneratorEnable)
 {
-    if (m_generatorEnable == newGeneratorEnable)
+    if (m_generatorEnable.exchange(newGeneratorEnable, std::memory_order_relaxed) == newGeneratorEnable)
         return;
-    m_generatorEnable = newGeneratorEnable;
     emit generatorEnableChanged();
 }
 
@@ -145,7 +150,10 @@ bool Server::start()
 
 void Server::stop()
 {
-    m_network.disconnect();
+    if (m_networkThread.isRunning() && QThread::currentThread() != &m_networkThread) {
+        QMetaObject::invokeMethod(&m_timer, &QTimer::stop, Qt::BlockingQueuedConnection);
+        QMetaObject::invokeMethod(&m_network, &Network::stopTCPServer, Qt::BlockingQueuedConnection);
+    }
     m_networkThread.quit();
     m_networkThread.wait();
     emit activeChanged();
@@ -221,13 +229,18 @@ QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress &&address, co
     auto sourceId = QUuid::fromString(document["uuid"].toString());
     auto source = m_sourceList->getByUUid(sourceId);
     QObject *targetQObject = nullptr;
+    std::shared_ptr<QObject> keepAlive;
     if (source) {
         targetQObject = source.get();
-    } else if (document["objectName"].toString() == "GeneratorRemote" && sourceId == m_generator->uuid()
+        keepAlive = source;
+    } else if (document["objectName"].toString() == "GeneratorRemote" && m_generator && sourceId == m_generator->uuid()
                && generatorEnable()) {
         targetQObject = m_generator.get();
+        keepAlive = m_generator;
     }
-    setLastConnected(document["name"].toString());
+    QMetaObject::invokeMethod(this, [this, name = document["name"].toString()]() {
+        setLastConnected(name);
+    }, Qt::QueuedConnection);
 
     if (!targetQObject) {
         QJsonObject object;
@@ -256,9 +269,10 @@ QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress &&address, co
         }
 
         if (auto group = std::dynamic_pointer_cast<Source::Group>(source)) {
+            auto groupGuard = group->sourceList()->lock();
             QJsonArray subSources {};
             for (const auto &subSource : *group->sourceList()) {
-                if (source && !std::dynamic_pointer_cast<remote::Item>(subSource)) {
+                if (subSource && !std::dynamic_pointer_cast<remote::Item>(subSource)) {
                     QJsonObject subSourceObject;
                     subSourceObject["uuid"] = subSource->uuid().toString();
                     subSourceObject["objectName"] = subSource->objectName();
@@ -283,7 +297,8 @@ QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress &&address, co
         auto itemData = document["data"].toObject();
 
         auto metaObject = targetQObject->metaObject();
-        for (auto &field : itemData.keys()) {
+        std::vector<std::pair<int, QVariant>> updates;
+        for (const auto &field : itemData.keys()) {
 
             if (field == "objectName" || field == "active") {
                 continue;
@@ -294,17 +309,35 @@ QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress &&address, co
                 continue;
             }
             auto property = metaObject->property(index);
+            if (!property.isWritable()) {
+                continue;
+            }
 
             const auto value = jsonToVariant(itemData.value(field), property.metaType());
             if (value.isValid()) {
-                property.write(targetQObject, value);
+                updates.emplace_back(index, value);
             }
+        }
+        if (!updates.empty()) {
+            QMetaObject::invokeMethod(
+                targetQObject,
+                [target = QPointer<QObject>(targetQObject), keepAlive, updates = std::move(updates)]() {
+                    if (!target) {
+                        return;
+                    }
+                    const auto *meta = target->metaObject();
+                    for (const auto &[propIndex, propValue] : updates) {
+                        meta->property(propIndex).write(target, propValue);
+                    }
+                },
+                Qt::QueuedConnection);
         }
         QJsonDocument document(std::move(object));
         return document.toJson(QJsonDocument::JsonFormat::Compact);
     }
 
     if (source && message == "requestData") {
+        std::lock_guard<Abstract::Source> sourceGuard(*source);
         QJsonObject object;
         object["api"]     = "Open Sound Meter";
         object["version"] = APP_GIT_VERSION;
@@ -352,35 +385,28 @@ QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress &&address, co
         auto itemData = document["data"].toObject();
         auto name = itemData["name"].toString();
         auto argType = itemData["argType"].toString();
-        auto argValue = itemData["argValue"].toObject();
 
-
-        if (!name.isEmpty()) {
-
-            if (name != "store") {
-
-                auto arg = QGenericArgument();
-                QVariant argValue;
-
-                if (argType == "float") {
-                    argValue = static_cast<float>(itemData["argValue"].toDouble());
-                    arg = QGenericArgument("float", argValue.data());
-                } else if (!argType.isNull()) {
-                    qDebug() << "unused argument";
-                }
-
+        if (name == "resetAverage") {
+            QMetaObject::invokeMethod(source.get(), "resetAverage", Qt::QueuedConnection);
+        } else if (name == "applyAutoGain") {
+            if (argType == "float") {
+                const float gainArg = static_cast<float>(itemData["argValue"].toDouble());
                 QMetaObject::invokeMethod(
                     source.get(),
-                    name.toLocal8Bit().data(),
+                    "applyAutoGain",
                     Qt::QueuedConnection,
-                    arg);
+                    Q_ARG(float, gainArg));
             } else {
-                QMetaObject::invokeMethod(
-                    m_sourceList.get(),
-                    "storeItem",
-                    Qt::QueuedConnection,
-                    Q_ARG(Shared::Source, source));
+                qWarning() << "remote command applyAutoGain missing float argument";
             }
+        } else if (name == "store") {
+            QMetaObject::invokeMethod(
+                m_sourceList.get(),
+                "storeItem",
+                Qt::QueuedConnection,
+                Q_ARG(Shared::Source, source));
+        } else if (!name.isEmpty()) {
+            qWarning() << "rejecting unknown remote command:" << name;
         }
     }
     return {};

@@ -16,8 +16,10 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "network.h"
+#include <QPointer>
 #include <qsysinfo.h>
 #include <QVector>
+#include <memory>
 #include "tcpreciever.h"
 
 namespace remote {
@@ -25,7 +27,9 @@ namespace remote {
 const QString Network::MULTICAST_IP = "239.255.42.42";
 const QHostAddress Network::MULTICAST_ADDRESS = QHostAddress{Network::MULTICAST_IP};
 
-Network::Network(QObject *parent) : QObject(parent), m_udpSocket(nullptr), m_tcpServer(nullptr), m_tcpCallback(nullptr)
+Network::Network(QObject *parent)
+    : QObject(parent), m_udpSocket(nullptr), m_tcpServer(nullptr), m_tcpCallback(nullptr),
+      m_tcpPort(DEFAULT_PORT)
 {
     m_udpSocket = new QUdpSocket(this);
     m_udpSocket->setSocketOption(QAbstractSocket::MulticastTtlOption, 1);
@@ -45,14 +49,16 @@ void Network::setTcpCallback(Network::tcpCallback callback) noexcept
     m_tcpCallback = callback;
 }
 
-bool Network::startTCPServer()
+bool Network::startTCPServer(quint16 port)
 {
     stopTCPServer();
     if (!m_tcpServer) {
         m_tcpServer = new QTcpServer(this);
         connect(m_tcpServer, &QTcpServer::newConnection, this, &Network::newTCPConnection);
     }
-    return m_tcpServer->listen(QHostAddress::AnyIPv4, DEFAULT_PORT);
+    const bool listening = m_tcpServer->listen(QHostAddress::AnyIPv4, port);
+    m_tcpPort.store(listening ? m_tcpServer->serverPort() : DEFAULT_PORT, std::memory_order_relaxed);
+    return listening;
 }
 
 void Network::stopTCPServer()
@@ -60,6 +66,7 @@ void Network::stopTCPServer()
     if (m_tcpServer) {
         m_tcpServer->close();
     }
+    m_tcpPort.store(DEFAULT_PORT, std::memory_order_relaxed);
 }
 
 bool Network::bindUDP()
@@ -133,13 +140,19 @@ void Network::newTCPConnection()
         clientConnection->disconnectFromHost();
     });
 
-    connect(reciever, &TCPReciever::timeOut, this, [ = ]() {
-        if (clientConnection) {
-            clientConnection->close();
+    connect(reciever, &TCPReciever::timeOut, this, [client = QPointer<QTcpSocket>(clientConnection)]() {
+        if (client) {
+            client->close();
         }
     });
 
-    connect(clientConnection, &QTcpSocket::disconnected, this, [ = ]() {
+    connect(reciever, &TCPReciever::protocolError, this, [client = QPointer<QTcpSocket>(clientConnection)]() {
+        if (client) {
+            client->abort();
+        }
+    });
+
+    connect(clientConnection, &QTcpSocket::disconnected, this, [clientConnection, reciever]() {
         reciever->deleteLater();
         clientConnection->deleteLater();
     });
@@ -152,62 +165,75 @@ void Network::sendTCP(const QByteArray &data, const QString host, quint16 port,
     auto callback = std::get<1>(callbacks);
     auto onError = std::get<2>(callbacks);
 
-    auto *socketThread = new QThread();
-    QTcpSocket *socket = new QTcpSocket();
-
-    socket->moveToThread(socketThread);
+    auto *socket = new QTcpSocket(this);
     socket->setProxy(QNetworkProxy::NoProxy);
     socket->setSocketOption(QAbstractSocket::LowDelayOption, 1);
     socket->setSocketOption(QAbstractSocket::KeepAliveOption, 1);
 
-    connect(socketThread, &QThread::started, socketThread, [ = ]() {
-        auto reciever =  new TCPReciever(socket);
-
-        connect(reciever, &TCPReciever::readyRead, context.get(), [ = ]() {
-            callback(qUncompress(reciever->data()));
-            if (socket) {
-                socket->disconnectFromHost();
-            }
-        }, Qt::DirectConnection);
-
-        connect(reciever, &TCPReciever::timeOut, context.get(), [ = ]() {
-            qInfo() << "Can't connect to the device" << host << port << ". timeout expired.";
-            if (socket) {
-                socket->abort();
-            }
-            onError();
-        }, Qt::DirectConnection);
-
-        connect(socket, &QTcpSocket::disconnected, this, [ = ]() {
-            if (context) {
-                reciever->disconnect(context.get());
-            }
-            socketThread->exit();
-        });
-
-        socket->connectToHost(host, port);
-
-    }, Qt::DirectConnection);
-
+    auto *reciever = new TCPReciever(socket);
+    auto finished = std::make_shared<bool>(false);
     auto header = TCPReciever::makeHeader(data);
-    connect(socket, &QTcpSocket::connected, socketThread, [ = ]() {
+
+    auto failOnce = [finished, onError, socket = QPointer<QTcpSocket>(socket)]() {
+        if (*finished) {
+            return;
+        }
+        *finished = true;
+        if (onError) {
+            onError();
+        }
+        if (socket) {
+            socket->abort();
+            socket->deleteLater();
+        }
+    };
+
+    connect(socket, &QTcpSocket::connected, this, [socket, header, data]() {
         socket->write(header.data(), header.size());
         socket->write(data);
         socket->flush();
-    }, Qt::DirectConnection);
-
-    connect(socket, &QTcpSocket::errorOccurred, this, [ = ]([[maybe_unused]] auto socketError) {
-        qDebug() << socketError;
-        onError();
-        socket->close();
     });
 
-    connect(socketThread, &QThread::finished, this, [ = ]() {
-        delete socket; //its QThread has finished
-        socketThread->deleteLater();
-    }, Qt::DirectConnection);
+    connect(reciever, &TCPReciever::readyRead, this, [finished, context, callback, reciever, socket]() {
+        if (*finished) {
+            return;
+        }
+        *finished = true;
+        if (context && callback) {
+            callback(qUncompress(reciever->data()));
+        }
+        socket->disconnectFromHost();
+        if (socket->state() == QAbstractSocket::UnconnectedState) {
+            socket->deleteLater();
+        }
+    });
 
-    socketThread->start();
+    connect(reciever, &TCPReciever::timeOut, this, [failOnce, host, port]() {
+        qInfo() << "Can't connect to the device" << host << port << ". timeout expired.";
+        failOnce();
+    });
+
+    connect(reciever, &TCPReciever::protocolError, this, failOnce);
+
+    connect(socket, &QTcpSocket::errorOccurred, this, [finished, failOnce](QAbstractSocket::SocketError socketError) {
+        if (*finished && socketError == QAbstractSocket::RemoteHostClosedError) {
+            return;
+        }
+        qDebug() << socketError;
+        failOnce();
+    });
+
+    connect(socket, &QTcpSocket::disconnected, this, [finished, onError, socket]() {
+        if (!*finished) {
+            *finished = true;
+            if (onError) {
+                onError();
+            }
+        }
+        socket->deleteLater();
+    });
+
+    socket->connectToHost(host, port);
 }
 
 } // namespace remote

@@ -20,6 +20,7 @@
 
 #include <QObject>
 #include <QtNetwork>
+#include <atomic>
 
 #include <QDebug>
 
@@ -44,15 +45,15 @@ public:
     typedef std::function < QByteArray (const QHostAddress &&, const QByteArray &&) > tcpCallback;
     typedef std::tuple<const std::shared_ptr<QObject>, responseCallback, errorCallback> responseErrorCallbacks;
 
-    constexpr quint16 port() const noexcept
+    quint16 port() const noexcept
     {
-        return DEFAULT_PORT;
-    };
+        return m_tcpPort.load(std::memory_order_relaxed);
+    }
     void setTcpCallback(tcpCallback callback) noexcept;
     void setTcpReciever(createTCPReciver reciverCreator) noexcept;
 
 public slots:
-    bool startTCPServer();
+    bool startTCPServer(quint16 port = DEFAULT_PORT);
     void stopTCPServer();
 
     bool bindUDP();
@@ -75,6 +76,7 @@ private:
     QUdpSocket *m_udpSocket;
     QTcpServer *m_tcpServer;
     tcpCallback m_tcpCallback;
+    std::atomic<quint16> m_tcpPort;
 };
 
 } // namespace remote

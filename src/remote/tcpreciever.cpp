@@ -18,12 +18,18 @@
 #include "tcpreciever.h"
 #include <QTimer>
 #include <QtEndian>
+#include <algorithm>
 #include <array>
 #include <cstring>
 
 namespace remote {
 
-TCPReciever::TCPReciever(QTcpSocket *socket) : QObject(socket), p_size{0}, m_data(), m_timer(this)
+namespace {
+constexpr qint32 kMaxInitialReserve = 1024 * 1024;
+}
+
+TCPReciever::TCPReciever(QTcpSocket *socket)
+    : QObject(socket), m_expectedSize(0), m_headerRead(false), m_complete(false), m_data(), m_timer(this)
 {
     m_timer.setSingleShot(true);
     m_timer.setInterval(TIMEOUT);
@@ -37,10 +43,12 @@ TCPReciever::TCPReciever(QTcpSocket *socket) : QObject(socket), p_size{0}, m_dat
 void TCPReciever::setSocket(QTcpSocket *socket)
 {
     setParent(socket);
+    if (!socket) {
+        return;
+    }
     connect(socket, &QTcpSocket::readyRead, this, &TCPReciever::socketReadyRead);
 
     m_timer.start();
-
 }
 
 const QByteArray &TCPReciever::data() const noexcept
@@ -50,7 +58,7 @@ const QByteArray &TCPReciever::data() const noexcept
 
 std::array<char, 4> TCPReciever::makeHeader(const QByteArray &data)
 {
-    qint32 size = qToLittleEndian<qint32>(data.size());
+    qint32 size = qToLittleEndian<qint32>(static_cast<qint32>(data.size()));
     std::array<char, 4> a;
     std::memmove(a.data(), &size, 4);
     return a;
@@ -58,25 +66,37 @@ std::array<char, 4> TCPReciever::makeHeader(const QByteArray &data)
 
 void TCPReciever::socketReadyRead()
 {
-    if (!socket() || !socket()->isReadable()) {
+    if (!socket() || !socket()->isReadable() || m_complete) {
         return;
     }
-    if (!p_size.value) {
+    if (!m_headerRead) {
+        if (socket()->bytesAvailable() < 4) {
+            return;
+        }
         const auto sizeData = socket()->read(4);
-        p_size.byte[0] = sizeData[0];
-        p_size.byte[1] = sizeData[1];
-        p_size.byte[2] = sizeData[2];
-        p_size.byte[3] = sizeData[3];
-        p_size.value = qFromLittleEndian(p_size.value);
-        m_data.reserve(p_size.value);
+        if (sizeData.size() < 4) {
+            return;
+        }
+        const qint32 size = qFromLittleEndian<qint32>(sizeData.constData());
+        if (size < 0 || size > MAX_PACKET_SIZE) {
+            m_complete = true;
+            m_timer.stop();
+            emit protocolError();
+            return;
+        }
+        m_expectedSize = size;
+        m_headerRead = true;
+        m_data.reserve(std::min(m_expectedSize, kMaxInitialReserve));
     }
 
-    if (p_size.value > m_data.size()) {
-        const auto data = socket()->read(p_size.value - m_data.size());
+    if (m_expectedSize > m_data.size()) {
+        const auto data = socket()->read(m_expectedSize - m_data.size());
         m_data.push_back(data);
     }
 
-    if (p_size.value <= m_data.size()) {
+    if (m_data.size() >= m_expectedSize) {
+        m_complete = true;
+        m_timer.stop();
         emit readyRead();
     }
 }

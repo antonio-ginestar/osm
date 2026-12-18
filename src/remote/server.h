@@ -19,6 +19,7 @@
 #define REMOTE_SERVER_H
 
 #include <QObject>
+#include <atomic>
 #include "network.h"
 #include "shared/source_shared.h"
 #include "source/group.h"
@@ -80,7 +81,7 @@ private:
     Network m_network;
     std::shared_ptr<SourceList> m_sourceList;
     std::shared_ptr<Generator> m_generator;
-    bool m_generatorEnable;
+    std::atomic<bool> m_generatorEnable;
 };
 
 } // namespace remote
