@@ -51,6 +51,7 @@ public:
     }
 
     void flush();
+    void clear();
 
 protected:
     class group_guard

@@ -19,6 +19,12 @@ private slots:
         QFile::remove(workingfolder::settingsFilePath());
     }
 
+    void init()
+    {
+        Settings settings;
+        settings.clear();
+    }
+
     void storesAndReturnsDefaultForMissingValue()
     {
         Settings settings;

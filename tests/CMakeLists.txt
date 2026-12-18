@@ -83,4 +83,13 @@ if(osm_test_graph_backend STREQUAL "OPENGL")
     )
 endif()
 
+add_test(
+    NAME main_qml_smoke_test
+    COMMAND $<TARGET_FILE:OpenSoundMeter> --smoke-test
+)
+set_tests_properties(main_qml_smoke_test PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;ASAN_OPTIONS=detect_leaks=0;UBSAN_OPTIONS=halt_on_error=1"
+    TIMEOUT 20
+)
+
 include(dsp_tests.cmake)

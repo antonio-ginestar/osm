@@ -61,3 +61,10 @@ void Settings::flush()
     std::lock_guard<std::mutex> lock(s_mutex);
     m_settings->sync();
 }
+
+void Settings::clear()
+{
+    group_guard guard(m_group);
+    m_settings->remove(QString());
+    m_settings->sync();
+}

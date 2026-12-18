@@ -39,7 +39,7 @@ private slots:
         QVERIFY2(popup, qPrintable(component.errorString()));
         QVERIFY(QMetaObject::invokeMethod(popup.data(), "open"));
         QTRY_VERIFY_WITH_TIMEOUT(popup->property("visible").toBool(), 1000);
-        QTest::qWait(100);
+        QCoreApplication::processEvents();
         auto item = [&](const QString &id) {
             QQmlExpression expression(QQmlEngine::contextForObject(popup.data()), popup.data(), id);
             return qvariant_cast<QQuickItem *>(expression.evaluate());
@@ -54,11 +54,11 @@ private slots:
         QVERIFY(linkTop.y() >= -1);
         QVERIFY(linkBottom.y() <= viewport->height() + 1);
         popup->setProperty("width", window.width() - 250);
-        QTest::qWait(100);
+        QCoreApplication::processEvents();
         QVERIFY(QMetaObject::invokeMethod(popup.data(), "close"));
-        QTest::qWait(100);
+        QTRY_VERIFY_WITH_TIMEOUT(!popup->property("visible").toBool(), 1000);
         QVERIFY(QMetaObject::invokeMethod(popup.data(), "open"));
-        QTest::qWait(100);
+        QTRY_VERIFY_WITH_TIMEOUT(popup->property("visible").toBool(), 1000);
     }
 };
 

@@ -3,26 +3,30 @@ if(NOT EXISTS "${QML_RESOURCE_MANIFEST}")
 endif()
 
 file(READ "${QML_RESOURCE_MANIFEST}" qml_resource_manifest)
-foreach(required_alias IN ITEMS
-    main.qml
-    Calculator.qml
-    Plot/ImpulseProperties.qml
-    source/Measurement.qml
-)
+file(GLOB_RECURSE qml_source_files "${QML_SOURCE_DIRECTORY}/*.qml")
+list(LENGTH qml_source_files qml_file_count)
+if(qml_file_count EQUAL 0)
+    message(FATAL_ERROR "No QML files found under ${QML_SOURCE_DIRECTORY}")
+endif()
+
+foreach(qml_source_file IN LISTS qml_source_files)
+    file(RELATIVE_PATH rel_path "${QML_SOURCE_DIRECTORY}" "${qml_source_file}")
+    if(rel_path STREQUAL "Plot/ImplulseProperties.qml")
+        set(expected_alias "Plot/ImpulseProperties.qml")
+    else()
+        set(expected_alias "${rel_path}")
+    endif()
     string(FIND
         "${qml_resource_manifest}"
-        "alias=\"${required_alias}\""
+        "alias=\"${expected_alias}\""
         alias_position
     )
     if(alias_position EQUAL -1)
         message(FATAL_ERROR
-            "QML resource manifest is missing alias: ${required_alias}"
+            "QML resource manifest is missing alias '${expected_alias}' for ${qml_source_file}"
         )
     endif()
-endforeach()
 
-file(GLOB_RECURSE qml_source_files "${QML_SOURCE_DIRECTORY}/*.qml")
-foreach(qml_source_file IN LISTS qml_source_files)
     file(READ "${qml_source_file}" qml_source)
     if(qml_source MATCHES "qt-project\\.org/imports/QtQuick/Controls\\.2")
         message(FATAL_ERROR
