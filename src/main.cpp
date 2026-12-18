@@ -42,7 +42,6 @@
 #include "audio/devicemodel.h"
 #include "common/appearance.h"
 #include "common/autosaver.h"
-#include "filesystem/dialog.h"
 #include "remote/server.h"
 #include "remote/remoteclient.h"
 #include "chart/meterplot.h"
@@ -128,12 +127,6 @@ int main(int argc, char *argv[])
     qmlRegisterType<Notifier>("OpenSoundMeter", 1, 0, "Notifier");
     qmlRegisterType<Chart::MeterPlot>("OpenSoundMeter", 1, 0, "MeterPlot");
     qmlRegisterType<Source::Group>("OpenSoundMeter", 1, 0, "SourceGroup");
-#ifdef Q_OS_IOS
-    //replace for QQuickControls2 FileDialog:
-    qmlRegisterUncreatableMetaObject(filesystem::staticMetaObject, "OpenSoundMeter", 1, 0, "Filesystem",
-                                     "Access to enums & flags only");
-    qmlRegisterType<filesystem::Dialog>("OpenSoundMeter", 1, 0, "FileDialog");
-#endif
     QQmlApplicationEngine engine;
 
     engine.rootContext()->setContextProperty("appVersion", QString(APP_GIT_VERSION));

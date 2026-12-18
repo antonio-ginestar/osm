@@ -3,7 +3,6 @@ set(OSM_QML_FILES
     qml/About.qml
     qml/Calculator.qml
     qml/Chart.qml
-    qml/ChartProperties.qml
     qml/Charts.qml
     qml/EQPoints.qml
     qml/Generator.qml

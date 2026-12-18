@@ -95,13 +95,6 @@ set(OSM_CORE_SOURCES
     src/container/array.h
     src/container/circular.h
 
-    src/filesystem/dialog.cpp
-    src/filesystem/dialog.h
-    src/filesystem/dialogPlugin.cpp
-    src/filesystem/dialogPlugin.h
-    src/filesystem/plugins/widgetdialogplugin.cpp
-    src/filesystem/plugins/widgetdialogplugin.h
-
     src/generator/brownnoise.cpp
     src/generator/brownnoise.h
     src/generator/burstnoise.cpp

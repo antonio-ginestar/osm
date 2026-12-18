@@ -86,33 +86,21 @@ void Appearance::setExperimentFunctions(bool value)
 
 bool Appearance::showMenuBar() const
 {
-#ifdef Q_OS_IOS
-    return false;
-#endif
     return true;
 }
 
 bool Appearance::showAboutOnStartup() const
 {
-#ifdef Q_OS_IOS
-    return false;
-#endif
     return true;
 }
 
 QWindow::Visibility Appearance::visibility() const
 {
-#ifdef Q_OS_IOS
-    return QWindow::Visibility::FullScreen;
-#endif
     return QWindow::Visibility::AutomaticVisibility;
 }
 
 int Appearance::cursorOffset() const
 {
-#ifdef Q_OS_IOS
-    return 40;
-#endif
     return 0;
 }
 

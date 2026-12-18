@@ -24,6 +24,8 @@ if(MSVC)
     target_compile_options(osm_compile_options INTERFACE
         /MP
         /W4
+        /external:anglebrackets
+        /external:W0
         /utf-8
         /permissive-
         /Zc:__cplusplus
