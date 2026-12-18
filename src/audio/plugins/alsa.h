@@ -26,6 +26,10 @@
 
 #include "../plugin.h"
 #include <QThread>
+#include <atomic>
+#include <functional>
+#include <mutex>
+
 namespace audio {
 class AlsaPCMDevice;
 class AlsaPlugin : public Plugin
@@ -55,7 +59,8 @@ class AlsaPCMDevice : public QObject
 
 public:
     using Callback = std::function<void(float *, size_t)>;
-    AlsaPCMDevice(const DeviceInfo::Id &id, const Plugin::Direction &mode, const Format &format, std::mutex &mutex);
+    AlsaPCMDevice(const DeviceInfo::Id &id, const Plugin::Direction &mode, const Format &format,
+                  std::mutex &deviceListMutex, std::function<void()> onDetach);
     ~AlsaPCMDevice();
 
     bool start();
@@ -64,25 +69,21 @@ public:
     Format format() const;
     bool active() const;
 
-    void setKeepAlive();
-
-public slots:
     void addCallback(Stream *stream, audio::AlsaPCMDevice::Callback callback);
     void removeCallback(Stream *stream);
-
-signals:
-    void closed();
 
 private:
     QThread *m_thread;
     QHash<Stream *, Callback> m_callbacks;
+    std::mutex m_callbacksMutex;
     std::vector<float> m_buffer;
     DeviceInfo::Id m_id;
     Plugin::Direction m_mode;
     Format m_format;
     snd_pcm_t *m_handle = nullptr;
-    std::mutex &m_mutex;
-    std::atomic<bool> m_keepAlive, m_threadActive;
+    std::mutex &m_deviceListMutex;
+    std::function<void()> m_onDetach;
+    std::atomic<bool> m_threadActive;
 };
 } // namespace audio
 

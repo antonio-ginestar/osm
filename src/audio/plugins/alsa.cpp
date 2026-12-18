@@ -16,13 +16,16 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "alsa.h"
+#include <algorithm>
+#include <cstdlib>
 #include <cstring>
-#include <QCoreApplication>
+#include <QPointer>
+#include <unistd.h>
 #define ALSA_BUFFER_SIZE 1024
 #define ALSA_PERIOD_SIZE 64
 
 struct pcm_guard {
-    explicit pcm_guard() {};
+    explicit pcm_guard() {}
 
     int open(const char *name, snd_pcm_stream_t stream, int mode)
     {
@@ -43,6 +46,14 @@ struct pcm_guard {
     snd_pcm_t *handle = nullptr;
 };
 
+struct CStringGuard {
+    char *ptr = nullptr;
+    ~CStringGuard()
+    {
+        std::free(ptr);
+    }
+};
+
 namespace audio {
 
 bool checkStatus(int errorCode, QString message = "", std::list<int> goodStatuses = {0});
@@ -50,12 +61,12 @@ bool checkStatus(int errorCode, QString message = "", std::list<int> goodStatuse
 # define checkCall(foo, returnval) \
     if (!checkStatus(foo, QString::number(__LINE__))) {\
         return returnval;\
-};
+    }
 
 # define checkContinue(foo) \
     if (!checkStatus(foo, QString::number(__LINE__))) {\
         continue;\
-};
+    }
 
 AlsaPlugin::AlsaPlugin() : m_list()
 {
@@ -72,24 +83,24 @@ DeviceInfo::List AlsaPlugin::getDeviceInfoList() const
 {
     DeviceInfo::List list = {};
     int cardIndex = -1, deviceIndex = -1;
-    char *cardName = nullptr;
     snd_pcm_t *pcm = nullptr;
     snd_ctl_t *ctl = nullptr;
 
-    while (checkStatus(snd_card_next(&cardIndex), "snd_ctl_open") && (cardIndex > -1 )) {
+    while (checkStatus(snd_card_next(&cardIndex), "snd_ctl_open") && (cardIndex > -1)) {
         char cardId[127];
         snprintf(cardId, sizeof(cardId), "hw:%d", cardIndex);
-        checkContinue(snd_card_get_name(cardIndex, &cardName));
+        CStringGuard cardName;
+        checkContinue(snd_card_get_name(cardIndex, &cardName.ptr));
         checkContinue(snd_ctl_open(&ctl, cardId, 0));
 
         deviceIndex = -1;
-        while (checkStatus(snd_ctl_pcm_next_device(ctl, &deviceIndex), "snd_ctl_pcm_next_device") && (deviceIndex > -1 )) {
+        while (checkStatus(snd_ctl_pcm_next_device(ctl, &deviceIndex), "snd_ctl_pcm_next_device") && (deviceIndex > -1)) {
             char plugId[127], hwId[127];
             snprintf(hwId, sizeof(hwId), "hw:%d,%d", cardIndex, deviceIndex);
             snprintf(plugId, sizeof(plugId), "plughw:%d,%d", cardIndex, deviceIndex);
 
             DeviceInfo deviceInfo(plugId, name());
-            QString deviceName(cardName);
+            QString deviceName(cardName.ptr);
             deviceName += " #" + QString::number(deviceIndex);
             deviceInfo.setName(deviceName);
 
@@ -176,63 +187,78 @@ Stream *AlsaPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction &mode
                          QIODevice *endpoint)
 {
     std::lock_guard<std::mutex> lock(m_deviceListMutex);
-    if (id.isNull()) {
+    if (id.isNull() || !endpoint || format.channelCount == 0) {
         return nullptr;
     }
 
-    AlsaPCMDevice *device = m_devices[ {mode, id}];
+    const auto key = std::make_pair(mode, id);
+    AlsaPCMDevice *device = m_devices.value(key, nullptr);
+    bool created = false;
     if (!device) {
-        device = new AlsaPCMDevice(id, mode, format, m_deviceListMutex);
-        connect (device, &AlsaPCMDevice::closed, this, [this, mode, id, device]() {
-            //mutex is locked here by device
-            m_devices[ {mode, id}] = nullptr;
-            device->deleteLater();
-            m_deviceListMutex.unlock();
-        }, Qt::DirectConnection);
-
-        m_devices[ {mode, id}] = device;
+        device = new AlsaPCMDevice(id, mode, format, m_deviceListMutex, [this, key]() {
+            m_devices.remove(key);
+        });
+        created = true;
     }
-    if (!device->start()) {
-        return nullptr;
-    }
-    device->setKeepAlive();
 
     auto stream = new Stream(device->format());
     endpoint->open(mode == Input ? QIODevice::WriteOnly : QIODevice::ReadOnly);
-    connect(stream, &Stream::closeMe, device, [endpoint, stream, device]() {
-        if (endpoint->isOpen()) {
-            endpoint->close();
-        }
-        QMetaObject::invokeMethod(device, "removeCallback", Qt::QueuedConnection, Q_ARG(Stream *, stream));
-        usleep(30'000);//30ms
-        stream->deleteLater();
-    }, Qt::DirectConnection);
 
     AlsaPCMDevice::Callback endpointCallback;
     switch (mode) {
     case Input:
-        endpointCallback = [endpoint](float * buffer, size_t size) {
+        endpointCallback = [endpoint](float *buffer, size_t sampleCount) {
             if (endpoint->isWritable()) {
-                endpoint->write(reinterpret_cast<char *>(buffer), size * sizeof(float));
+                endpoint->write(reinterpret_cast<char *>(buffer),
+                                static_cast<qint64>(sampleCount * sizeof(float)));
             }
         };
         break;
     case Output:
-        endpointCallback = [endpoint](float * buffer, size_t size) {
+        endpointCallback = [endpoint](float *buffer, size_t sampleCount) {
+            const qint64 byteCount = static_cast<qint64>(sampleCount * sizeof(float));
+            qint64 readBytes = 0;
             if (endpoint->isReadable()) {
-                endpoint->read(reinterpret_cast<char *>(buffer), size * sizeof(float));
+                readBytes = endpoint->read(reinterpret_cast<char *>(buffer), byteCount);
+                if (readBytes < 0) {
+                    readBytes = 0;
+                }
+            }
+            if (readBytes < byteCount) {
+                std::memset(reinterpret_cast<char *>(buffer) + readBytes, 0,
+                            static_cast<size_t>(byteCount - readBytes));
             }
         };
         break;
     }
 
-    QMetaObject::invokeMethod(device, "addCallback", Qt::QueuedConnection,
-                              Q_ARG(Stream *, stream),
-                              Q_ARG(audio::AlsaPCMDevice::Callback, endpointCallback));
-
-    while (!device->active()) {
-        usleep(10'000);
+    device->addCallback(stream, std::move(endpointCallback));
+    if (!device->start()) {
+        device->removeCallback(stream);
+        if (endpoint->isOpen()) {
+            endpoint->close();
+        }
+        delete stream;
+        if (created) {
+            delete device;
+        }
+        return nullptr;
     }
+    if (created) {
+        m_devices.insert(key, device);
+    }
+    stream->setSampleRate(device->format().sampleRate);
+
+    connect(stream, &Stream::closeMe, this, [endpoint, stream, device = QPointer<AlsaPCMDevice>(device)]() {
+        if (device) {
+            device->removeCallback(stream);
+        }
+        if (endpoint->isOpen()) {
+            endpoint->close();
+        }
+        stream->deleteLater();
+    }, Qt::DirectConnection);
+
     return stream;
 }
 
@@ -246,23 +272,26 @@ bool checkStatus(int errorCode, QString message, std::list<int> goodCodes)
 }
 
 AlsaPCMDevice::AlsaPCMDevice(const DeviceInfo::Id &id, const Plugin::Direction &mode,
-                             const Format &format, std::mutex &mutex) : QObject(), m_thread(nullptr), m_callbacks(),
-    m_buffer(), m_id(id), m_mode(mode), m_format(format), m_mutex(mutex), m_keepAlive(false), m_threadActive(false)
+                             const Format &format, std::mutex &deviceListMutex,
+                             std::function<void()> onDetach)
+    : QObject(), m_thread(nullptr), m_callbacks(), m_buffer(), m_id(id), m_mode(mode),
+      m_format(format), m_deviceListMutex(deviceListMutex), m_onDetach(std::move(onDetach)),
+      m_threadActive(false)
 {
     m_buffer.resize(ALSA_BUFFER_SIZE * format.channelCount);
 }
 
 AlsaPCMDevice::~AlsaPCMDevice()
 {
-    if (m_thread->isRunning()) {
-        m_thread->quit();
-        m_thread->wait();
+    if (m_thread) {
+        if (m_thread->isRunning()) {
+            m_thread->quit();
+            m_thread->wait();
+        }
+        delete m_thread;
+        m_thread = nullptr;
     }
-}
-
-void AlsaPCMDevice::setKeepAlive()
-{
-    m_keepAlive = true;
+    stop();
 }
 
 bool AlsaPCMDevice::start()
@@ -270,7 +299,6 @@ bool AlsaPCMDevice::start()
     if (m_handle) {
         return true;
     }
-    auto streamFormat = m_format;
     unsigned int sr = m_format.sampleRate;
     pcm_guard pcm;
     snd_pcm_hw_params_t *hw;
@@ -282,7 +310,7 @@ bool AlsaPCMDevice::start()
     checkCall(snd_pcm_hw_params_set_rate_resample(pcm.handle, hw, 1), false);
     checkCall(snd_pcm_hw_params_set_access(pcm.handle, hw, SND_PCM_ACCESS_RW_INTERLEAVED), false);
     checkCall(snd_pcm_hw_params_set_format(pcm.handle, hw, SND_PCM_FORMAT_FLOAT_LE), false);
-    checkCall(snd_pcm_hw_params_set_channels(pcm.handle, hw, streamFormat.channelCount), false);
+    checkCall(snd_pcm_hw_params_set_channels(pcm.handle, hw, m_format.channelCount), false);
     checkCall(snd_pcm_hw_params_set_rate_near(pcm.handle, hw, &sr, 0), false);
 
     snd_pcm_uframes_t bufferSize = ALSA_BUFFER_SIZE;
@@ -295,7 +323,7 @@ bool AlsaPCMDevice::start()
 
     checkCall(snd_pcm_hw_params(pcm.handle, hw), false);
 
-    streamFormat.sampleRate = sr;
+    m_format.sampleRate = sr;
     snd_pcm_sw_params_t *sw;
     snd_pcm_sw_params_alloca(&sw);
     checkCall(snd_pcm_sw_params_current(pcm.handle, sw), false);
@@ -305,58 +333,84 @@ bool AlsaPCMDevice::start()
 
     m_thread = QThread::create(
     [handle = pcm.handle, samples = m_buffer.data(), this]() {
-        while (true) {
+        m_threadActive.store(true, std::memory_order_release);
+        bool fatalError = false;
+        while (!fatalError) {
             snd_pcm_sframes_t frameCount = 0;
             if (m_mode == Plugin::Input) {
                 frameCount = snd_pcm_readi(handle, samples, ALSA_BUFFER_SIZE);
-            }
-            for (auto &callback : m_callbacks) {
-                callback(m_buffer.data(), m_buffer.size());
-            }
-            if (m_mode == Plugin::Output) {
+                if (frameCount > 0) {
+                    const size_t sampleCount = static_cast<size_t>(frameCount) * m_format.channelCount;
+                    std::lock_guard<std::mutex> cbLock(m_callbacksMutex);
+                    for (auto &callback : m_callbacks) {
+                        callback(m_buffer.data(), sampleCount);
+                    }
+                }
+            } else {
+                std::fill(m_buffer.begin(), m_buffer.end(), 0.0f);
+                {
+                    std::lock_guard<std::mutex> cbLock(m_callbacksMutex);
+                    for (auto &callback : m_callbacks) {
+                        callback(m_buffer.data(), m_buffer.size());
+                    }
+                }
                 frameCount = snd_pcm_writei(handle, samples, ALSA_BUFFER_SIZE);
             }
+
             if (frameCount < 0) {
                 switch (-frameCount) {
                 case EPIPE:
-                    snd_pcm_prepare(handle);
-                    break;
-                case ESTRPIPE:
-                    while (snd_pcm_resume(handle) == -EAGAIN) {
-                        sleep(1);
-                        if (snd_pcm_prepare(handle) < 0) {
-                            qCritical("can't resume");
-                            break;
-                        }
+                    if (snd_pcm_prepare(handle) < 0) {
+                        fatalError = true;
                     }
-                }
-            }
-            QCoreApplication::processEvents();
-            if (m_callbacks.empty()) {
-                m_mutex.lock();
-                if (m_keepAlive) {
-                    QCoreApplication::processEvents();
-                } else {
-                    m_threadActive = false;
+                    break;
+                case ESTRPIPE: {
+                    int err = 0;
+                    while ((err = snd_pcm_resume(handle)) == -EAGAIN) {
+                        usleep(100'000);
+                    }
+                    if (err < 0 && snd_pcm_prepare(handle) < 0) {
+                        qCritical("ALSA: can't resume stream");
+                        fatalError = true;
+                    }
                     break;
                 }
-                m_mutex.unlock();
+                default:
+                    qCritical() << "ALSA I/O error:" << frameCount << snd_strerror(static_cast<int>(frameCount));
+                    fatalError = true;
+                    break;
+                }
             }
-            m_threadActive = true;
-            m_keepAlive = false;
+
+            bool empty = false;
+            {
+                std::lock_guard<std::mutex> cbLock(m_callbacksMutex);
+                empty = m_callbacks.isEmpty();
+            }
+            if (empty || fatalError) {
+                std::lock_guard<std::mutex> listLock(m_deviceListMutex);
+                std::lock_guard<std::mutex> cbLock(m_callbacksMutex);
+                if (m_callbacks.isEmpty() || fatalError) {
+                    if (m_onDetach) {
+                        m_onDetach();
+                    }
+                    m_threadActive.store(false, std::memory_order_release);
+                    break;
+                }
+            }
         }
+        snd_pcm_drain(handle);
+        snd_pcm_close(handle);
+        m_handle = nullptr;
     });
 
     if (!m_thread) {
         return false;
     }
-    connect(m_thread, &QThread::finished, this, [this]() {
-        stop();
-    });
     m_handle = pcm.handle;
     pcm.release();
 
-    moveToThread(m_thread);
+    connect(m_thread, &QThread::finished, this, &QObject::deleteLater);
     m_thread->start(QThread::TimeCriticalPriority);
 
     return true;
@@ -368,7 +422,6 @@ void AlsaPCMDevice::stop()
         snd_pcm_drain(m_handle);
         snd_pcm_close(m_handle);
         m_handle = nullptr;
-        emit closed();
     }
 }
 
@@ -379,22 +432,19 @@ Format AlsaPCMDevice::format() const
 
 bool AlsaPCMDevice::active() const
 {
-    return m_threadActive;
+    return m_threadActive.load(std::memory_order_acquire);
 }
 
 void AlsaPCMDevice::addCallback(Stream *stream, Callback callback)
 {
-    m_callbacks[stream] = callback;
+    std::lock_guard<std::mutex> lock(m_callbacksMutex);
+    m_callbacks.insert(stream, std::move(callback));
 }
 
 void AlsaPCMDevice::removeCallback(Stream *stream)
 {
-    for (auto it = m_callbacks.begin(); it != m_callbacks.end();) {
-        if (it.key() == stream) {
-            it = m_callbacks.erase(it);
-            return;
-        }
-    }
+    std::lock_guard<std::mutex> lock(m_callbacksMutex);
+    m_callbacks.remove(stream);
 }
 
 } // namespace audio
